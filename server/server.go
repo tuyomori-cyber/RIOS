@@ -45,6 +45,7 @@ type Engine struct {
 	state       simulation.State
 	controls    simulation.Controls
 	environment simulation.Environment
+	economy     economyEngine
 	queue       []queued
 	operations  map[string]queued
 }
@@ -54,7 +55,7 @@ func New(c simulation.Config) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Engine{config: c, state: s, controls: simulation.Controls{MinerOn: true, MinerSpeed: 0.8, MinerExport: 1, PumpOn: true, PumpSpeed: 0.8, PumpValve: 1, GeneratorOn: true, GeneratorLoad: 0.6}, environment: simulation.Environment{WaterLevel: 1, MiningAvailability: 1, DemandKW: 50}, operations: make(map[string]queued)}, nil
+	return &Engine{config: c, state: s, controls: simulation.Controls{MinerOn: true, MinerSpeed: 0.8, MinerExport: 1, PumpOn: true, PumpSpeed: 0.8, PumpValve: 1, GeneratorOn: true, GeneratorLoad: 0.6}, environment: simulation.Environment{WaterLevel: 1, MiningAvailability: 1, DemandKW: contractKW}, economy: newEconomy(), operations: make(map[string]queued)}, nil
 }
 
 func (e *Engine) snapshot() Snapshot {
@@ -114,6 +115,7 @@ func (e *Engine) Advance() error {
 	if err != nil {
 		return err
 	}
+	e.economy.advance(n, e.config.TickSeconds, e.config.GeneratorMaxKW)
 	e.state = n
 	e.controls = u
 	e.queue = nil
@@ -150,6 +152,17 @@ func fail(w http.ResponseWriter, status int, code, message string) {
 }
 
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/v1/company" {
+		if r.Method != http.MethodGet {
+			fail(w, 405, "method_not_allowed", "GET required")
+			return
+		}
+		e.mu.Lock()
+		s := e.economy.snapshot
+		e.mu.Unlock()
+		respond(w, 200, s)
+		return
+	}
 	if r.URL.Path == "/v1/status" {
 		if r.Method != http.MethodGet {
 			fail(w, 405, "method_not_allowed", "GET required")

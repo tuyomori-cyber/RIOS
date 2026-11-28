@@ -21,7 +21,7 @@ func run() error {
 	flag.Parse()
 	args := flag.Args()
 	if len(args) == 0 {
-		return errors.New("usage: rios [-server URL] status | set EQUIPMENT FIELD VALUE")
+		return errors.New("usage: rios [-server URL] status | company | set EQUIPMENT FIELD VALUE")
 	}
 	client := &http.Client{Timeout: 5 * time.Second}
 	var req *http.Request
@@ -32,6 +32,11 @@ func run() error {
 			return errors.New("usage: rios status")
 		}
 		return runStatus(client, strings.TrimRight(*url, "/")+"/v1/status")
+	case "company":
+		if len(args) != 1 {
+			return errors.New("usage: rios company")
+		}
+		return runCompany(client, strings.TrimRight(*url, "/")+"/v1/company")
 	case "set":
 		if len(args) != 4 {
 			return errors.New("usage: rios set EQUIPMENT FIELD VALUE")
@@ -61,7 +66,7 @@ func run() error {
 			req.Header.Set("Content-Type", "application/json")
 		}
 	default:
-		return errors.New("usage: rios [-server URL] status | set EQUIPMENT FIELD VALUE")
+		return errors.New("usage: rios [-server URL] status | company | set EQUIPMENT FIELD VALUE")
 	}
 	if err != nil {
 		return err

@@ -137,6 +137,10 @@ func runStatus(client *http.Client, url string) error {
 }
 
 func monitor(ctx context.Context, client *http.Client, url string, out io.Writer, terminal bool, interval time.Duration) error {
+	return monitorJSON(ctx, client, url, out, terminal, interval, "RIOS 状態モニター", renderStatus)
+}
+
+func monitorJSON[T any](ctx context.Context, client *http.Client, url string, out io.Writer, terminal bool, interval time.Duration, title string, render func(io.Writer, T)) error {
 	if interval <= 0 {
 		return fmt.Errorf("update interval must be positive")
 	}
@@ -154,7 +158,7 @@ func monitor(ctx context.Context, client *http.Client, url string, out io.Writer
 			return err
 		}
 		resp, err := client.Do(req)
-		var s statusSnapshot
+		var s T
 		if err == nil {
 			if resp.StatusCode != http.StatusOK {
 				err = fmt.Errorf("HTTP %s", resp.Status)
@@ -177,9 +181,9 @@ func monitor(ctx context.Context, client *http.Client, url string, out io.Writer
 			fmt.Fprintln(out, "---")
 		}
 		if err != nil {
-			fmt.Fprintf(out, "RIOS 状態モニター\n状態を取得できません: %v\n1秒後に再試行します。Ctrl+C で終了。\n", err)
+			fmt.Fprintf(out, "%s\n状態を取得できません: %v\n1秒後に再試行します。Ctrl+C で終了。\n", title, err)
 		} else {
-			renderStatus(out, s)
+			render(out, s)
 		}
 		select {
 		case <-ctx.Done():
