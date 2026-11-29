@@ -11,6 +11,7 @@
 - `GET /v1/status` の `state` に設備別の `miner_wear`、`pump_wear`、`generator_wear`（0〜1）、`maintenance` に整備中の設備 ID と `start_tick`・`end_tick` を返す。70%以上は警報、100%で故障。
 - `POST /v1/mail/maintenance` に `{"operation_id":"一意なID","equipment_id":"miner-01"}` を送り、停止済み設備への整備を依頼する。受付は HTTP 202、同一 ID・対象の再送は HTTP 200 で元の受付を返す。別対象なら 409。整備中・運転中・対象に未適用操作がある場合は 409。整備中の設備操作と故障設備の起動も 409。同 ID の管理は設備操作とは別。
 - `GET /v1/mail` は送信した整備依頼と受信した完了通知の配列を返す。メール・整備・受付記録はメモリ上のみ。整備の境界と仮係数は [整備試作仕様](../仕様書/整備試作仕様.md) を参照。
+- `GET /v1/status` の `maintenance_completed` は設備 ID ごとの最新の整備完了メールの受信 tick を返す。次の同設備への依頼時に該当表示を消す。状態モニターは `end_tick - state.tick` を整備予定の残り tick として表示し、完了後は受信メールの要約を表示する。これは作業の実測進捗ではない。
 
 ## 今後の基本契約
 

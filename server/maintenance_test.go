@@ -47,6 +47,10 @@ func TestMaintenanceLifecycleAndPendingCommands(t *testing.T) {
 	if e.state.Tick != start+100 || e.state.MinerWear != 0 || len(e.maintenance) != 0 || len(e.mail) != 2 || e.mail[1].Direction != "received" {
 		t.Fatalf("completion: %+v %+v", e.state, e.mail)
 	}
+	var status Snapshot
+	if w := request(e, http.MethodGet, "/v1/status", ""); json.Unmarshal(w.Body.Bytes(), &status) != nil || status.MaintenanceCompleted["miner-01"] != start+100 {
+		t.Fatalf("completion missing from status: %s", w.Body)
+	}
 	w := request(e, http.MethodGet, "/v1/mail", "")
 	var mail []Mail
 	if err := json.Unmarshal(w.Body.Bytes(), &mail); err != nil || len(mail) != 2 {

@@ -124,6 +124,7 @@ func (e *Engine) serveMail(w http.ResponseWriter, r *http.Request) {
 	}
 	m := Maintenance{Equipment: req.Equipment, StartTick: e.state.Tick, EndTick: e.state.Tick + maintenanceTicks}
 	e.maintenance[req.Equipment] = m
+	delete(e.maintenanceCompleted, req.Equipment)
 	e.maintenanceOperations[req.OperationID] = m
 	e.mail = append(e.mail, Mail{Tick: e.state.Tick, Direction: "sent", Subject: "整備依頼", Body: req.Equipment + " の整備を依頼しました。"})
 	respond(w, 202, m)
@@ -145,6 +146,7 @@ func (e *Engine) completeMaintenance() {
 			e.state.GeneratorWear = 0
 		}
 		delete(e.maintenance, id)
+		e.maintenanceCompleted[id] = e.state.Tick
 		e.mail = append(e.mail, Mail{Tick: e.state.Tick, Direction: "received", Subject: "整備完了", Body: id + " の整備が完了しました。"})
 	}
 }

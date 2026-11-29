@@ -66,6 +66,7 @@ type statusSnapshot struct {
 	Maintenance map[string]struct {
 		EndTick uint64 `json:"end_tick"`
 	} `json:"maintenance"`
+	MaintenanceCompleted map[string]uint64 `json:"maintenance_completed"`
 }
 
 func onOff(on bool) string {
@@ -123,6 +124,17 @@ func renderStatus(w io.Writer, s statusSnapshot) {
 	a := s.State
 	fmt.Fprintf(w, "RIOS 状態モニター    tick: %d    経過: %.0f 秒\n", s.State.Tick, s.Seconds)
 	fmt.Fprintln(w, "1秒更新 / Ctrl+C で終了（サーバーは継続）")
+	for _, id := range []string{"miner-01", "pump-01", "generator-01"} {
+		if m, ok := s.Maintenance[id]; ok {
+			remaining := uint64(0)
+			if m.EndTick > s.State.Tick {
+				remaining = m.EndTick - s.State.Tick
+			}
+			fmt.Fprintf(w, "[整備予定] %s 完了 tick %d / 残り %d tick\n", id, m.EndTick, remaining)
+		} else if tick, ok := s.MaintenanceCompleted[id]; ok {
+			fmt.Fprintf(w, "[受信メール] %s 整備完了 (tick %d)\n", id, tick)
+		}
+	}
 	if notes := observations(s); len(notes) > 0 {
 		fmt.Fprintln(w, "[要確認]")
 		for _, note := range notes {
@@ -143,11 +155,6 @@ func renderStatus(w io.Writer, s statusSnapshot) {
 	fmt.Fprintf(w, "  石炭  採掘 %6.2f kg   搬送 %6.2f kg   消費 %6.2f kg\n", f.MinedKG, f.CoalTransferredKG, f.CoalBurnedKG)
 	fmt.Fprintf(w, "  水    取水 %6.2f L    搬送 %6.2f L    消費 %6.2f L\n", f.WaterPumpedL, f.WaterTransferredL, f.WaterConsumedL)
 	fmt.Fprintf(w, "[環境] 水位 %.0f%%   採掘可能量 %.0f%%\n", e.WaterLevel*100, e.MiningAvailability*100)
-	for _, id := range []string{"miner-01", "pump-01", "generator-01"} {
-		if m, ok := s.Maintenance[id]; ok {
-			fmt.Fprintf(w, "[整備中] %s 完了 tick %d\n", id, m.EndTick)
-		}
-	}
 }
 
 func runStatus(client *http.Client, url string) error {

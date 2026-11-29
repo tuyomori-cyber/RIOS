@@ -17,11 +17,12 @@ import (
 )
 
 type Snapshot struct {
-	SimulationSeconds float64                `json:"simulation_seconds"`
-	State             simulation.State       `json:"state"`
-	Controls          simulation.Controls    `json:"controls"`
-	Environment       simulation.Environment `json:"environment"`
-	Maintenance       map[string]Maintenance `json:"maintenance"`
+	SimulationSeconds    float64                `json:"simulation_seconds"`
+	State                simulation.State       `json:"state"`
+	Controls             simulation.Controls    `json:"controls"`
+	Environment          simulation.Environment `json:"environment"`
+	Maintenance          map[string]Maintenance `json:"maintenance"`
+	MaintenanceCompleted map[string]uint64      `json:"maintenance_completed"`
 }
 
 type Command struct {
@@ -52,6 +53,7 @@ type Engine struct {
 	operations            map[string]queued
 	maintenance           map[string]Maintenance
 	maintenanceOperations map[string]Maintenance
+	maintenanceCompleted  map[string]uint64
 	mail                  []Mail
 }
 
@@ -68,7 +70,7 @@ func NewWithScenario(c simulation.Config, scenario string) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Engine{config: c, state: s, controls: simulation.Controls{MinerOn: true, MinerSpeed: 0.8, MinerExport: 1, PumpOn: true, PumpSpeed: 0.8, PumpValve: 1, GeneratorOn: true, GeneratorLoad: 0.6}, environment: environment, scenario: scenario, economy: newEconomy(), operations: make(map[string]queued), maintenance: make(map[string]Maintenance), maintenanceOperations: make(map[string]Maintenance)}, nil
+	return &Engine{config: c, state: s, controls: simulation.Controls{MinerOn: true, MinerSpeed: 0.8, MinerExport: 1, PumpOn: true, PumpSpeed: 0.8, PumpValve: 1, GeneratorOn: true, GeneratorLoad: 0.6}, environment: environment, scenario: scenario, economy: newEconomy(), operations: make(map[string]queued), maintenance: make(map[string]Maintenance), maintenanceOperations: make(map[string]Maintenance), maintenanceCompleted: make(map[string]uint64)}, nil
 }
 
 func (e *Engine) snapshot() Snapshot {
@@ -76,7 +78,11 @@ func (e *Engine) snapshot() Snapshot {
 	for id, item := range e.maintenance {
 		m[id] = item
 	}
-	return Snapshot{SimulationSeconds: float64(e.state.Tick) * e.config.TickSeconds, State: e.state, Controls: e.controls, Environment: e.environment, Maintenance: m}
+	completed := make(map[string]uint64, len(e.maintenanceCompleted))
+	for id, tick := range e.maintenanceCompleted {
+		completed[id] = tick
+	}
+	return Snapshot{SimulationSeconds: float64(e.state.Tick) * e.config.TickSeconds, State: e.state, Controls: e.controls, Environment: e.environment, Maintenance: m, MaintenanceCompleted: completed}
 }
 
 func apply(u *simulation.Controls, equipment string, c Command) error {

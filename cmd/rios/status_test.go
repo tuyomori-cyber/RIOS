@@ -87,3 +87,30 @@ func TestObservationsReflectSnapshotWithoutInventingCause(t *testing.T) {
 		t.Fatalf("unsupported conclusion: %s", notes)
 	}
 }
+
+func TestMaintenanceCountdownAndCompletionNotice(t *testing.T) {
+	var s statusSnapshot
+	s.State.Tick = 12
+	s.Maintenance = map[string]struct {
+		EndTick uint64 `json:"end_tick"`
+	}{"miner-01": {EndTick: 112}}
+	var out bytes.Buffer
+	renderStatus(&out, s)
+	if !strings.Contains(out.String(), "残り 100 tick") {
+		t.Fatal(out.String())
+	}
+	s.State.Tick = 111
+	out.Reset()
+	renderStatus(&out, s)
+	if !strings.Contains(out.String(), "残り 1 tick") {
+		t.Fatal(out.String())
+	}
+	s.State.Tick = 112
+	s.Maintenance = nil
+	s.MaintenanceCompleted = map[string]uint64{"miner-01": 112}
+	out.Reset()
+	renderStatus(&out, s)
+	if !strings.Contains(out.String(), "[受信メール] miner-01 整備完了 (tick 112)") || strings.Contains(out.String(), "[整備予定]") {
+		t.Fatal(out.String())
+	}
+}
