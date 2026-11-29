@@ -20,6 +20,7 @@ import (
 func run() error {
 	port := flag.String("port", "8080", "local TCP port")
 	configPath := flag.String("config", "", "JSON parameter file")
+	scenario := flag.String("scenario", "variable", "environment scenario: variable or fixed")
 	flag.Parse()
 	c, err := simulation.DefaultConfig()
 	if err != nil {
@@ -39,7 +40,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	e, err := server.New(c)
+	e, err := server.NewWithScenario(c, *scenario)
 	if err != nil {
 		return err
 	}
@@ -59,7 +60,7 @@ func run() error {
 		}
 		errs <- err
 	}()
-	log.Printf("RIOS listening at http://%s; tick %s", ln.Addr(), interval)
+	log.Printf("RIOS listening at http://%s; tick %s; scenario %s", ln.Addr(), interval, *scenario)
 	var result error
 	select {
 	case <-ctx.Done():

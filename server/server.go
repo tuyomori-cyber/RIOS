@@ -21,6 +21,7 @@ type Snapshot struct {
 	State             simulation.State       `json:"state"`
 	Controls          simulation.Controls    `json:"controls"`
 	Environment       simulation.Environment `json:"environment"`
+	Maintenance       map[string]Maintenance `json:"maintenance"`
 }
 
 type Command struct {
@@ -40,26 +41,42 @@ type queued struct {
 
 // Engine serializes both control acceptance and tick updates under one lock.
 type Engine struct {
-	mu          sync.Mutex
-	config      simulation.Config
-	state       simulation.State
-	controls    simulation.Controls
-	environment simulation.Environment
-	economy     economyEngine
-	queue       []queued
-	operations  map[string]queued
+	mu                    sync.Mutex
+	config                simulation.Config
+	state                 simulation.State
+	controls              simulation.Controls
+	environment           simulation.Environment
+	scenario              string
+	economy               economyEngine
+	queue                 []queued
+	operations            map[string]queued
+	maintenance           map[string]Maintenance
+	maintenanceOperations map[string]Maintenance
+	mail                  []Mail
 }
 
 func New(c simulation.Config) (*Engine, error) {
+	return NewWithScenario(c, "variable")
+}
+
+func NewWithScenario(c simulation.Config, scenario string) (*Engine, error) {
 	s, err := simulation.InitialState(c)
 	if err != nil {
 		return nil, err
 	}
-	return &Engine{config: c, state: s, controls: simulation.Controls{MinerOn: true, MinerSpeed: 0.8, MinerExport: 1, PumpOn: true, PumpSpeed: 0.8, PumpValve: 1, GeneratorOn: true, GeneratorLoad: 0.6}, environment: simulation.Environment{WaterLevel: 1, MiningAvailability: 1, DemandKW: contractKW}, economy: newEconomy(), operations: make(map[string]queued)}, nil
+	environment, err := environmentAt(scenario, 0)
+	if err != nil {
+		return nil, err
+	}
+	return &Engine{config: c, state: s, controls: simulation.Controls{MinerOn: true, MinerSpeed: 0.8, MinerExport: 1, PumpOn: true, PumpSpeed: 0.8, PumpValve: 1, GeneratorOn: true, GeneratorLoad: 0.6}, environment: environment, scenario: scenario, economy: newEconomy(), operations: make(map[string]queued), maintenance: make(map[string]Maintenance), maintenanceOperations: make(map[string]Maintenance)}, nil
 }
 
 func (e *Engine) snapshot() Snapshot {
-	return Snapshot{SimulationSeconds: float64(e.state.Tick) * e.config.TickSeconds, State: e.state, Controls: e.controls, Environment: e.environment}
+	m := make(map[string]Maintenance, len(e.maintenance))
+	for id, item := range e.maintenance {
+		m[id] = item
+	}
+	return Snapshot{SimulationSeconds: float64(e.state.Tick) * e.config.TickSeconds, State: e.state, Controls: e.controls, Environment: e.environment, Maintenance: m}
 }
 
 func apply(u *simulation.Controls, equipment string, c Command) error {
@@ -111,13 +128,19 @@ func (e *Engine) Advance() error {
 			return err
 		}
 	}
-	n, err := simulation.Step(e.state, u, e.environment, e.config)
+	environment, err := environmentAt(e.scenario, float64(e.state.Tick)*e.config.TickSeconds)
 	if err != nil {
 		return err
 	}
-	e.economy.advance(n, e.config.TickSeconds, e.config.GeneratorMaxKW)
+	n, err := simulation.Step(e.state, u, environment, e.config)
+	if err != nil {
+		return err
+	}
+	e.economy.advance(n, environment.DemandKW, e.config.TickSeconds, e.config.GeneratorMaxKW)
 	e.state = n
+	e.completeMaintenance()
 	e.controls = u
+	e.environment = environment
 	e.queue = nil
 	return nil
 }
@@ -152,6 +175,10 @@ func fail(w http.ResponseWriter, status int, code, message string) {
 }
 
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/v1/mail" || r.URL.Path == "/v1/mail/maintenance" {
+		e.serveMail(w, r)
+		return
+	}
 	if r.URL.Path == "/v1/company" {
 		if r.Method != http.MethodGet {
 			fail(w, 405, "method_not_allowed", "GET required")
@@ -215,6 +242,14 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		respond(w, 200, old.receipt)
+		return
+	}
+	if _, ok := e.maintenance[parts[2]]; ok {
+		fail(w, 409, "maintenance_in_progress", "equipment under maintenance")
+		return
+	}
+	if c.Field == "on" && string(c.Value) == "true" && e.equipmentWear(parts[2]) >= 1 {
+		fail(w, 409, "equipment_failed", "maintenance required before starting")
 		return
 	}
 	test := e.controls

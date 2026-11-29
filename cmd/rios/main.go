@@ -21,12 +21,33 @@ func run() error {
 	flag.Parse()
 	args := flag.Args()
 	if len(args) == 0 {
-		return errors.New("usage: rios [-server URL] status | company | set EQUIPMENT FIELD VALUE")
+		return errors.New("usage: rios [-server URL] status | company | mail | maintain EQUIPMENT | set EQUIPMENT FIELD VALUE")
 	}
 	client := &http.Client{Timeout: 5 * time.Second}
 	var req *http.Request
 	var err error
 	switch args[0] {
+	case "mail":
+		if len(args) != 1 {
+			return errors.New("usage: rios mail")
+		}
+		req, err = http.NewRequest(http.MethodGet, strings.TrimRight(*url, "/")+"/v1/mail", nil)
+	case "maintain":
+		if len(args) != 2 {
+			return errors.New("usage: rios maintain EQUIPMENT")
+		}
+		var random [16]byte
+		if _, err = rand.Read(random[:]); err != nil {
+			return err
+		}
+		var body []byte
+		body, err = json.Marshal(map[string]string{"operation_id": hex.EncodeToString(random[:]), "equipment_id": args[1]})
+		if err == nil {
+			req, err = http.NewRequest(http.MethodPost, strings.TrimRight(*url, "/")+"/v1/mail/maintenance", bytes.NewReader(body))
+		}
+		if err == nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
 	case "status":
 		if len(args) != 1 {
 			return errors.New("usage: rios status")
@@ -66,7 +87,7 @@ func run() error {
 			req.Header.Set("Content-Type", "application/json")
 		}
 	default:
-		return errors.New("usage: rios [-server URL] status | company | set EQUIPMENT FIELD VALUE")
+		return errors.New("usage: rios [-server URL] status | company | mail | maintain EQUIPMENT | set EQUIPMENT FIELD VALUE")
 	}
 	if err != nil {
 		return err

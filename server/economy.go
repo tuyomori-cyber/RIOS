@@ -65,10 +65,10 @@ func addEconomy(a *EconomyTick, b EconomyTick, sign float64) {
 	a.Balance += sign * b.Balance
 }
 
-func (e *economyEngine) advance(s simulation.State, seconds, generatorMaxKW float64) {
+func (e *economyEngine) advance(s simulation.State, demandKW, seconds, generatorMaxKW float64) {
 	// Power sold uses the preceding tick's generation, as reported by Step.
 	hours := seconds / 3600
-	x := EconomyTick{SoldKWh: s.Power.SoldKW * hours, DemandKWh: contractKW * hours,
+	x := EconomyTick{SoldKWh: s.Power.SoldKW * hours, DemandKWh: demandKW * hours,
 		MiningCost: s.Flows.MinedKG * coalCostPerKG, WaterCost: s.Flows.WaterPumpedL * waterCostPerL,
 		GeneratorCost: generatorCostPerHour * (s.Power.GeneratedKW / generatorMaxKW) * hours}
 	x.Revenue = x.SoldKWh * tariffPerKWh
@@ -77,7 +77,10 @@ func (e *economyEngine) advance(s simulation.State, seconds, generatorMaxKW floa
 	e.snapshot.Tick = s.Tick
 	e.snapshot.SimulationSeconds = float64(s.Tick) * seconds
 	e.snapshot.Last = x
-	e.snapshot.CurrentSupplyRate = math.Min(1, s.Power.SoldKW/contractKW)
+	e.snapshot.CurrentSupplyRate = 1
+	if demandKW > 0 {
+		e.snapshot.CurrentSupplyRate = math.Min(1, s.Power.SoldKW/demandKW)
+	}
 	addEconomy(&e.snapshot.Total, x, 1)
 	addEconomy(&e.snapshot.Window, x, 1)
 	e.window = append(e.window, x)
@@ -90,12 +93,15 @@ func (e *economyEngine) advance(s simulation.State, seconds, generatorMaxKW floa
 	remaining := seconds
 	for remaining > 0 {
 		part := math.Min(remaining, evaluationSeconds-e.elapsed)
-		e.periodDemand += contractKW * part
+		e.periodDemand += demandKW * part
 		e.periodSold += s.Power.SoldKW * part
 		e.elapsed += part
 		remaining -= part
 		if e.elapsed >= evaluationSeconds-1e-9 {
-			rate := math.Min(1, e.periodSold/e.periodDemand)
+			rate := 1.0
+			if e.periodDemand > 0 {
+				rate = math.Min(1, e.periodSold/e.periodDemand)
+			}
 			e.snapshot.PeriodSupplyRate = &rate
 			e.snapshot.SharePrice = math.Max(0, e.snapshot.SharePrice-shortagePenaltyPerPeriod*(1-rate))
 			e.periodDemand = 0

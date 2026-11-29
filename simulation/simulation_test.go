@@ -136,3 +136,39 @@ func TestPowerLossStopsProduction(t *testing.T) {
 		t.Fatalf("production continued without power: %+v", s)
 	}
 }
+
+func TestWearWarningPreparationAndFailure(t *testing.T) {
+	c, s, u, e := setup(t)
+	s.MinerSpeed, s.PumpSpeed, s.GeneratorLoad = 1, 1, 1
+	s.MinerWear = 0.9999
+	u.MinerSpeed = 1
+	n := step(t, s, u, e, c)
+	if n.MinerWear != 1 || n.Flows.MinedKG <= 0 {
+		t.Fatal("failure must occur after the current tick", n)
+	}
+	n = step(t, n, u, e, c)
+	if n.Flows.MinedKG != 0 || n.Power.MinerKW != 0 {
+		t.Fatal("failed equipment operated", n)
+	}
+	low := s
+	low.MinerWear = 0
+	high := low
+	high.MinerWear = 0.7
+	if step(t, high, u, e, c).Flows.MinedKG >= step(t, low, u, e, c).Flows.MinedKG {
+		t.Fatal("wear did not reduce production")
+	}
+}
+
+func TestWearRateRespondsToLoad(t *testing.T) {
+	c, s, u, e := setup(t)
+	low := u
+	low.MinerSpeed = 0.4
+	var lowState = s
+	for i := 0; i < 1000; i++ {
+		s = step(t, s, u, e, c)
+		lowState = step(t, lowState, low, e, c)
+	}
+	if s.MinerWear <= lowState.MinerWear || lowState.MinerWear <= 0 {
+		t.Fatalf("load did not affect wear: %f %f", s.MinerWear, lowState.MinerWear)
+	}
+}

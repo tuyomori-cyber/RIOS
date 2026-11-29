@@ -105,6 +105,9 @@ type State struct {
 	GeneratorCoalKG      float64 `json:"generator_coal_kg"`
 	GeneratorWaterL      float64 `json:"generator_water_l"`
 	PreviousGenerationKW float64 `json:"previous_generation_kw"`
+	MinerWear            float64 `json:"miner_wear"`
+	PumpWear             float64 `json:"pump_wear"`
+	GeneratorWear        float64 `json:"generator_wear"`
 	Power                Power   `json:"power"`
 	Flows                Flows   `json:"flows"`
 }
@@ -161,7 +164,7 @@ func Step(s State, u Controls, e Environment, c Config) (State, error) {
 	if err := c.Validate(); err != nil {
 		return s, err
 	}
-	for _, v := range []float64{u.MinerSpeed, u.MinerExport, u.PumpSpeed, u.PumpValve, u.GeneratorLoad, e.WaterLevel, e.MiningAvailability, s.MinerSpeed, s.MinerExport, s.PumpSpeed, s.PumpValve, s.GeneratorLoad} {
+	for _, v := range []float64{u.MinerSpeed, u.MinerExport, u.PumpSpeed, u.PumpValve, u.GeneratorLoad, e.WaterLevel, e.MiningAvailability, s.MinerSpeed, s.MinerExport, s.PumpSpeed, s.PumpValve, s.GeneratorLoad, s.MinerWear, s.PumpWear, s.GeneratorWear} {
 		if !fraction(v) {
 			return s, errors.New("settings, environment factors and actual controls must be between 0 and 1")
 		}
@@ -179,6 +182,16 @@ func Step(s State, u Controls, e Environment, c Config) (State, error) {
 	}
 	n := s
 	n.Tick++
+	// A failed machine is physically stopped until maintenance repairs it.
+	if s.MinerWear >= 1 {
+		u.MinerOn = false
+	}
+	if s.PumpWear >= 1 {
+		u.PumpOn = false
+	}
+	if s.GeneratorWear >= 1 {
+		u.GeneratorOn = false
+	}
 	limit := c.ResponsePerSecond * c.TickSeconds
 	n.MinerSpeed = approach(s.MinerSpeed, target(u.MinerOn, u.MinerSpeed), limit)
 	n.MinerExport = approach(s.MinerExport, target(u.MinerOn, u.MinerExport), limit)
@@ -209,8 +222,8 @@ func Step(s State, u Controls, e Environment, c Config) (State, error) {
 	dt := c.TickSeconds
 	coalTransfer := math.Min(s.MinerCoalKG, math.Min(c.MinerExportKGS*n.MinerExport*ratio(mp, mreq)*dt, c.GeneratorCoalCapacityKG-s.GeneratorCoalKG))
 	waterTransfer := math.Min(s.PumpWaterL, math.Min(c.PumpExportLS*ratio(pp, preq)*dt, c.GeneratorWaterCapacityL-s.GeneratorWaterL))
-	mined := math.Min(c.MinerMaxKGS*n.MinerSpeed*e.MiningAvailability*ratio(mp, mreq)*dt, c.MinerCapacityKG-s.MinerCoalKG)
-	pumped := math.Min(c.PumpMaxLS*n.PumpSpeed*n.PumpValve*e.WaterLevel*ratio(pp, preq)*dt, c.PumpCapacityL-s.PumpWaterL)
+	mined := math.Min(c.MinerMaxKGS*n.MinerSpeed*e.MiningAvailability*ratio(mp, mreq)*(1-0.2*s.MinerWear)*dt, c.MinerCapacityKG-s.MinerCoalKG)
+	pumped := math.Min(c.PumpMaxLS*n.PumpSpeed*n.PumpValve*e.WaterLevel*ratio(pp, preq)*(1-0.2*s.PumpWear)*dt, c.PumpCapacityL-s.PumpWaterL)
 	load := n.GeneratorLoad * ratio(gp, greq)
 	if load > 0 {
 		load = math.Min(load, math.Min(s.GeneratorCoalKG/(c.GeneratorCoalKGS*dt), s.GeneratorWaterL/(c.GeneratorWaterLS*dt)))
@@ -220,8 +233,12 @@ func Step(s State, u Controls, e Environment, c Config) (State, error) {
 	n.PumpWaterL = s.PumpWaterL - waterTransfer + pumped
 	n.GeneratorCoalKG = s.GeneratorCoalKG + coalTransfer - coalBurned
 	n.GeneratorWaterL = s.GeneratorWaterL + waterTransfer - waterConsumed
-	n.PreviousGenerationKW = c.GeneratorMaxKW * load
+	n.PreviousGenerationKW = c.GeneratorMaxKW * load * (1 - 0.2*s.GeneratorWear)
 	n.Power.GeneratedKW = n.PreviousGenerationKW
 	n.Flows = Flows{MinedKG: mined, CoalTransferredKG: coalTransfer, WaterPumpedL: pumped, WaterTransferredL: waterTransfer, CoalBurnedKG: coalBurned, WaterConsumedL: waterConsumed}
+	// Trial rate: full-load operation reaches failure after 2,000 simulated seconds.
+	n.MinerWear = math.Min(1, s.MinerWear+0.0005*n.MinerSpeed*n.MinerSpeed*ratio(mp, mreq)*dt)
+	n.PumpWear = math.Min(1, s.PumpWear+0.0005*n.PumpSpeed*n.PumpSpeed*ratio(pp, preq)*dt)
+	n.GeneratorWear = math.Min(1, s.GeneratorWear+0.0005*load*load*dt)
 	return n, nil
 }
