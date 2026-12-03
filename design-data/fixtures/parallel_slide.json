@@ -1,0 +1,16 @@
+{
+  "schema_version": "0.1.0-draft", "catalog_version": "0.1.0-draft", "id": "parallel-slide", "name": "ガイド・アクチュエーター・モーター",
+  "components": [
+    {"id": "ground", "definition_id": "GND-01", "position_mm": [0, 0, 0], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "guide", "definition_id": "GDE-01", "position_mm": [0, 0, 0], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "actuator", "definition_id": "ACT-01", "position_mm": [40, 0, 0], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "motor", "definition_id": "MOT-01", "position_mm": [0, 0, 0], "orientation": [[1,0,0],[0,1,0],[0,0,1]]}
+  ],
+  "connections": [
+    {"id": "guide_base", "a": {"component_id": "ground", "port_id": "p0"}, "b": {"component_id": "guide", "port_id": "base_mount"}},
+    {"id": "actuator_base", "a": {"component_id": "ground", "port_id": "px40"}, "b": {"component_id": "actuator", "port_id": "base_mount"}},
+    {"id": "guide_slider", "a": {"component_id": "guide", "port_id": "slider_mount"}, "b": {"component_id": "motor", "port_id": "mount"}},
+    {"id": "actuator_slider", "a": {"component_id": "actuator", "port_id": "slider_mount"}, "b": {"component_id": "motor", "port_id": "mount_aux"}}
+  ],
+  "expectations": {"rigid_groups": 3, "effective_joints": [{"type": "prismatic", "members": ["guide/slide", "actuator/slide"], "limits_mm": [0, 100]}, {"type": "revolute", "members": ["motor/rotation"]}], "follow_check": {"joint": "actuator/slide", "delta_mm": 10, "component_id": "motor", "expected_delta_mm": [0, 0, 10]}}
+}

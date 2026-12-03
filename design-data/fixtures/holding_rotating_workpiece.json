@@ -1,0 +1,19 @@
+{
+  "schema_version": "0.1.0-draft", "catalog_version": "0.1.0-draft", "id": "holding-rotating-workpiece", "name": "加工対象回転・工具固定の保持検証",
+  "components": [
+    {"id": "ground", "definition_id": "GND-01", "position_mm": [0, 0, -50], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "motor", "definition_id": "MOT-01", "position_mm": [0, 0, -50], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "chuck", "definition_id": "CHK-01", "position_mm": [0, 0, -50], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "workpiece", "definition_id": "WRK-01", "position_mm": [0, 0, -90], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "holder", "definition_id": "CLP-01", "position_mm": [0, 0, 10], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "drill", "definition_id": "DRL-010", "position_mm": [0, 0, 10], "orientation": [[1,0,0],[0,1,0],[0,0,1]]}
+  ],
+  "connections": [
+    {"id": "motor_mount", "a": {"component_id": "ground", "port_id": "p0"}, "b": {"component_id": "motor", "port_id": "mount"}},
+    {"id": "chuck_drive", "a": {"component_id": "motor", "port_id": "output"}, "b": {"component_id": "chuck", "port_id": "drive"}},
+    {"id": "workpiece_grip", "a": {"component_id": "chuck", "port_id": "grip"}, "b": {"component_id": "workpiece", "port_id": "grip"}},
+    {"id": "holder_mount", "a": {"component_id": "ground", "port_id": "pz60"}, "b": {"component_id": "holder", "port_id": "mount"}},
+    {"id": "tool_grip", "a": {"component_id": "holder", "port_id": "grip"}, "b": {"component_id": "drill", "port_id": "shank"}}
+  ],
+  "expectations": {"rigid_groups": 2, "effective_joints": [{"type": "revolute", "members": ["motor/rotation"]}], "contact": {"tool_component": "drill", "workpiece_component": "workpiece", "point_mm": [0, 0, -40], "rotating_component": "workpiece", "fixed_component": "drill"}}
+}

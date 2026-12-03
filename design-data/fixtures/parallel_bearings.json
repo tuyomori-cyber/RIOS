@@ -1,0 +1,19 @@
+{
+  "schema_version": "0.1.0-draft", "catalog_version": "0.1.0-draft", "id": "parallel-bearings", "name": "モーター・回転軸・軸受2個",
+  "components": [
+    {"id": "ground", "definition_id": "GND-01", "position_mm": [0, 0, 0], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "motor", "definition_id": "MOT-01", "position_mm": [0, 0, 0], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "shaft", "definition_id": "SHA-01", "position_mm": [0, 0, 0], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "bearing1", "definition_id": "BRG-01", "position_mm": [0, 0, 40], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "bearing2", "definition_id": "BRG-01", "position_mm": [0, 0, 120], "orientation": [[1,0,0],[0,1,0],[0,0,1]]}
+  ],
+  "connections": [
+    {"id": "motor_mount", "a": {"component_id": "ground", "port_id": "p0"}, "b": {"component_id": "motor", "port_id": "mount"}},
+    {"id": "motor_shaft", "a": {"component_id": "motor", "port_id": "output"}, "b": {"component_id": "shaft", "port_id": "end"}},
+    {"id": "bearing1_mount", "a": {"component_id": "ground", "port_id": "p40"}, "b": {"component_id": "bearing1", "port_id": "mount"}},
+    {"id": "bearing1_shaft", "a": {"component_id": "bearing1", "port_id": "bore"}, "b": {"component_id": "shaft", "port_id": "surface", "attachment": {"offset_mm": 40}}},
+    {"id": "bearing2_mount", "a": {"component_id": "ground", "port_id": "p120"}, "b": {"component_id": "bearing2", "port_id": "mount"}},
+    {"id": "bearing2_shaft", "a": {"component_id": "bearing2", "port_id": "bore"}, "b": {"component_id": "shaft", "port_id": "surface", "attachment": {"offset_mm": 120}}}
+  ],
+  "expectations": {"rigid_groups": 2, "effective_joints": [{"type": "revolute", "members": ["motor/rotation", "bearing1/rotation", "bearing2/rotation"]}]}
+}

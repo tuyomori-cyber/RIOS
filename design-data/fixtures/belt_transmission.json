@@ -1,0 +1,22 @@
+{
+  "schema_version": "0.1.0-draft", "catalog_version": "0.1.0-draft", "id": "belt-transmission", "name": "モーター・プーリー・ベルト・回転軸",
+  "components": [
+    {"id": "ground", "definition_id": "GND-01", "position_mm": [0, 0, 0], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "motor", "definition_id": "MOT-01", "position_mm": [0, 0, 0], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "drive_pulley", "definition_id": "PUL-050", "position_mm": [0, 0, 0], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "driven_pulley", "definition_id": "PUL-100", "position_mm": [100, 0, 0], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "shaft", "definition_id": "SHA-01", "position_mm": [100, 0, 0], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "bearing", "definition_id": "BRG-01", "position_mm": [100, 0, 40], "orientation": [[1,0,0],[0,1,0],[0,0,1]]},
+    {"id": "belt", "definition_id": "BLT-01", "position_mm": [0, 0, 0], "orientation": [[1,0,0],[0,1,0],[0,0,1]]}
+  ],
+  "connections": [
+    {"id": "motor_mount", "a": {"component_id": "ground", "port_id": "p0"}, "b": {"component_id": "motor", "port_id": "mount"}},
+    {"id": "drive_mount", "a": {"component_id": "motor", "port_id": "output"}, "b": {"component_id": "drive_pulley", "port_id": "shaft_end"}},
+    {"id": "driven_mount", "a": {"component_id": "driven_pulley", "port_id": "shaft_end"}, "b": {"component_id": "shaft", "port_id": "end"}},
+    {"id": "bearing_mount", "a": {"component_id": "ground", "port_id": "px100z40"}, "b": {"component_id": "bearing", "port_id": "mount"}},
+    {"id": "bearing_shaft", "a": {"component_id": "bearing", "port_id": "bore"}, "b": {"component_id": "shaft", "port_id": "surface", "attachment": {"offset_mm": 40}}},
+    {"id": "belt_a", "a": {"component_id": "belt", "port_id": "end_a"}, "b": {"component_id": "drive_pulley", "port_id": "belt"}},
+    {"id": "belt_b", "a": {"component_id": "belt", "port_id": "end_b"}, "b": {"component_id": "driven_pulley", "port_id": "belt"}}
+  ],
+  "expectations": {"rigid_groups": 3, "effective_joints": [{"type": "revolute", "members": ["motor/rotation"]}, {"type": "revolute", "members": ["bearing/rotation"]}], "transmission": {"drive_component": "drive_pulley", "driven_component": "driven_pulley", "speed_ratio": 0.5, "input_rpm": 1200, "output_rpm": 600, "output_load_nm": 4, "input_load_nm": 2}}
+}

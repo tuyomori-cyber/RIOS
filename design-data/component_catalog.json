@@ -1,0 +1,126 @@
+{
+  "schema_version": "0.1.0-draft",
+  "catalog_version": "0.1.0-draft",
+  "units": {"length": "mm", "angle": "rad", "torque": "N.m", "force": "N", "speed": "rpm"},
+  "definitions": [
+    {
+      "id": "GND-01", "name": "検証用固定基盤", "root_body_id": "base",
+      "bodies": [{"id": "base"}], "joints": [],
+      "ports": [
+        {"id": "p0", "body_id": "base", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "mount", "max_connections": 1},
+        {"id": "p40", "body_id": "base", "kind": "fixed", "position_mm": [0, 0, 40], "interface": "mount", "max_connections": 1},
+        {"id": "p120", "body_id": "base", "kind": "fixed", "position_mm": [0, 0, 120], "interface": "mount", "max_connections": 1},
+        {"id": "px40", "body_id": "base", "kind": "fixed", "position_mm": [40, 0, 0], "interface": "mount", "max_connections": 1},
+        {"id": "px100z40", "body_id": "base", "kind": "fixed", "position_mm": [100, 0, 40], "interface": "mount", "max_connections": 1},
+        {"id": "pz_minus140", "body_id": "base", "kind": "fixed", "position_mm": [0, 0, -140], "interface": "mount", "max_connections": 1},
+        {"id": "pz60", "body_id": "base", "kind": "fixed", "position_mm": [0, 0, 60], "interface": "mount", "max_connections": 1}
+      ],
+      "features": [{"id": "ground", "type": "ground", "body_id": "base"}], "geometry": []
+    },
+    {
+      "id": "MOT-01", "name": "小型モーター", "root_body_id": "housing",
+      "bodies": [{"id": "housing"}, {"id": "rotor"}],
+      "joints": [{"id": "rotation", "type": "revolute", "parent_body_id": "housing", "child_body_id": "rotor", "frame_on_parent_mm": [0, 0, 0], "frame_on_child_mm": [0, 0, 0], "axis": [0, 0, 1]}],
+      "ports": [
+        {"id": "mount", "body_id": "housing", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "mount", "max_connections": 1},
+        {"id": "mount_aux", "body_id": "housing", "kind": "fixed", "position_mm": [40, 0, 0], "interface": "mount", "max_connections": 1},
+        {"id": "output", "body_id": "rotor", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "shaft_end_20", "max_connections": 1}
+      ],
+      "features": [{"id": "drive", "type": "rotary_drive", "joint_id": "rotation", "no_load_speed_rpm": 1500, "stall_torque_nm": 10, "efficiency": 0.9}], "geometry": []
+    },
+    {
+      "id": "SHA-01", "name": "回転軸", "root_body_id": "shaft", "bodies": [{"id": "shaft"}], "joints": [],
+      "ports": [
+        {"id": "end", "body_id": "shaft", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "shaft_end_20", "max_connections": 1},
+        {"id": "surface", "body_id": "shaft", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "shaft_surface_20", "attachment": {"kind": "axis_segment", "axis": [0, 0, 1], "min_mm": 0, "max_mm": 200}, "max_connections": null}
+      ],
+      "features": [{"id": "capacity", "type": "shaft_capacity", "body_id": "shaft", "max_torque_nm": 60, "max_speed_rpm": 3000}],
+      "geometry": [{"id": "shaft_volume", "body_id": "shaft", "purpose": ["reference"], "shape": {"type": "cylinder", "diameter_mm": 20, "length_mm": 200}}]
+    },
+    {
+      "id": "BRG-01", "name": "軸受", "root_body_id": "housing", "bodies": [{"id": "housing"}, {"id": "inner"}],
+      "joints": [{"id": "rotation", "type": "revolute", "parent_body_id": "housing", "child_body_id": "inner", "frame_on_parent_mm": [0, 0, 0], "frame_on_child_mm": [0, 0, 0], "axis": [0, 0, 1]}],
+      "ports": [
+        {"id": "mount", "body_id": "housing", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "mount", "max_connections": 1},
+        {"id": "bore", "body_id": "inner", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "shaft_bore_20", "axis": [0, 0, 1], "occupancy_width_mm": 20, "max_connections": 1}
+      ],
+      "features": [{"id": "capacity", "type": "bearing", "joint_id": "rotation", "radial_load_n": 5000, "axial_load_n": 5000, "max_speed_rpm": 3000}], "geometry": []
+    },
+    {
+      "id": "GDE-01", "name": "スライドガイド", "root_body_id": "base", "bodies": [{"id": "base"}, {"id": "slider"}],
+      "joints": [{"id": "slide", "type": "prismatic", "parent_body_id": "base", "child_body_id": "slider", "frame_on_parent_mm": [0, 0, 0], "frame_on_child_mm": [0, 0, 0], "axis": [0, 0, 1], "limits_mm": [0, 100]}],
+      "ports": [
+        {"id": "base_mount", "body_id": "base", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "mount", "max_connections": 1},
+        {"id": "slider_mount", "body_id": "slider", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "mount", "max_connections": 1}
+      ],
+      "features": [{"id": "capacity", "type": "guide", "joint_id": "slide", "max_load_n": 5000}], "geometry": []
+    },
+    {
+      "id": "ACT-01", "name": "直線アクチュエーター", "root_body_id": "base", "bodies": [{"id": "base"}, {"id": "slider"}],
+      "joints": [{"id": "slide", "type": "prismatic", "parent_body_id": "base", "child_body_id": "slider", "frame_on_parent_mm": [0, 0, 0], "frame_on_child_mm": [0, 0, 0], "axis": [0, 0, 1], "limits_mm": [0, 100]}],
+      "ports": [
+        {"id": "base_mount", "body_id": "base", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "mount", "max_connections": 1},
+        {"id": "slider_mount", "body_id": "slider", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "mount", "max_connections": 1}
+      ],
+      "features": [{"id": "drive", "type": "linear_drive", "joint_id": "slide", "max_force_n": 2000, "max_speed_mm_s": 10, "efficiency": 0.8}], "geometry": []
+    },
+    {
+      "id": "PUL-050", "name": "プーリー50", "root_body_id": "wheel", "bodies": [{"id": "wheel"}], "joints": [],
+      "ports": [
+        {"id": "shaft_end", "body_id": "wheel", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "shaft_end_20", "max_connections": 1},
+        {"id": "belt", "body_id": "wheel", "kind": "belt", "position_mm": [0, 0, 0], "axis": [0, 0, 1], "interface": "belt_wheel", "max_connections": 1}
+      ],
+      "features": [{"id": "pulley", "type": "pulley", "body_id": "wheel", "port_id": "belt", "diameter_mm": 50}], "geometry": []
+    },
+    {
+      "id": "PUL-100", "name": "プーリー100", "root_body_id": "wheel", "bodies": [{"id": "wheel"}], "joints": [],
+      "ports": [
+        {"id": "shaft_end", "body_id": "wheel", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "shaft_end_20", "max_connections": 1},
+        {"id": "belt", "body_id": "wheel", "kind": "belt", "position_mm": [0, 0, 0], "axis": [0, 0, 1], "interface": "belt_wheel", "max_connections": 1}
+      ],
+      "features": [{"id": "pulley", "type": "pulley", "body_id": "wheel", "port_id": "belt", "diameter_mm": 100}], "geometry": []
+    },
+    {
+      "id": "CHK-01", "name": "汎用チャック", "root_body_id": "body", "bodies": [{"id": "body"}], "joints": [],
+      "ports": [
+        {"id": "drive", "body_id": "body", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "shaft_end_20", "max_connections": 1},
+        {"id": "grip", "body_id": "body", "kind": "grip", "position_mm": [0, 0, -40], "axis": [0, 0, 1], "interface": "cylindrical_grip", "role": "holder", "diameter_range_mm": [1, 30], "max_connections": 1}
+      ],
+      "features": [{"id": "capacity", "type": "grip_capacity", "port_id": "grip", "max_torque_nm": 60, "max_axial_force_n": 5000}], "geometry": []
+    },
+    {
+      "id": "CLP-01", "name": "汎用固定保持具", "root_body_id": "body", "bodies": [{"id": "body"}], "joints": [],
+      "ports": [
+        {"id": "mount", "body_id": "body", "kind": "fixed", "position_mm": [0, 0, 0], "interface": "mount", "max_connections": 1},
+        {"id": "grip", "body_id": "body", "kind": "grip", "position_mm": [0, 0, 0], "axis": [0, 0, 1], "interface": "cylindrical_grip", "role": "holder", "diameter_range_mm": [1, 30], "max_connections": 1}
+      ],
+      "features": [{"id": "capacity", "type": "grip_capacity", "port_id": "grip", "max_torque_nm": 60, "max_axial_force_n": 5000}], "geometry": []
+    },
+    {
+      "id": "DRL-010", "name": "ドリル刃10mm", "root_body_id": "body", "bodies": [{"id": "body"}], "joints": [],
+      "ports": [{"id": "shank", "body_id": "body", "kind": "grip", "position_mm": [0, 0, 0], "axis": [0, 0, 1], "interface": "cylindrical_grip", "role": "held", "diameter_mm": 10, "max_connections": 1}],
+      "features": [{"id": "cutting", "type": "drill", "body_id": "body", "contact_geometry_id": "tip", "diameter_mm": 10, "cutting_direction": [0, 0, -1], "compatible_material_ids": ["MAT-01"]}],
+      "geometry": [{"id": "tip", "body_id": "body", "purpose": ["contact"], "shape": {"type": "point", "position_mm": [0, 0, -50]}}]
+    },
+    {
+      "id": "DRL-030", "name": "ドリル刃30mm", "root_body_id": "body", "bodies": [{"id": "body"}], "joints": [],
+      "ports": [{"id": "shank", "body_id": "body", "kind": "grip", "position_mm": [0, 0, 0], "axis": [0, 0, 1], "interface": "cylindrical_grip", "role": "held", "diameter_mm": 20, "max_connections": 1}],
+      "features": [{"id": "cutting", "type": "drill", "body_id": "body", "contact_geometry_id": "tip", "diameter_mm": 30, "cutting_direction": [0, 0, -1], "compatible_material_ids": ["MAT-01"]}],
+      "geometry": [{"id": "tip", "body_id": "body", "purpose": ["contact"], "shape": {"type": "point", "position_mm": [0, 0, -50]}}]
+    },
+    {
+      "id": "WRK-01", "name": "円筒把持部付き加工対象", "root_body_id": "body", "bodies": [{"id": "body"}], "joints": [],
+      "ports": [{"id": "grip", "body_id": "body", "kind": "grip", "position_mm": [0, 0, 0], "axis": [0, 0, 1], "interface": "cylindrical_grip", "role": "held", "diameter_mm": 20, "max_connections": 1}],
+      "features": [{"id": "workpiece", "type": "workpiece", "body_id": "body", "contact_geometry_id": "top", "material_id": "MAT-01", "thickness_mm": 50}],
+      "geometry": [{"id": "top", "body_id": "body", "purpose": ["contact"], "shape": {"type": "disk", "center_mm": [0, 0, 50], "normal": [0, 0, 1], "diameter_mm": 60}}]
+    },
+    {
+      "id": "BLT-01", "name": "開きベルト", "root_body_id": null, "bodies": [], "joints": [],
+      "ports": [
+        {"id": "end_a", "body_id": null, "kind": "belt", "interface": "belt_end", "max_connections": 1},
+        {"id": "end_b", "body_id": null, "kind": "belt", "interface": "belt_end", "max_connections": 1}
+      ],
+      "features": [{"id": "belt", "type": "open_belt", "end_port_ids": ["end_a", "end_b"], "max_tension_difference_n": 1000}], "geometry": []
+    }
+  ]
+}
