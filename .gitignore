@@ -1,0 +1,15 @@
+# Local toolchains and dependencies
+/.tools/
+/node_modules/
+
+# Generated output and caches
+/coverage/
+/dist/
+/build/
+*.log
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

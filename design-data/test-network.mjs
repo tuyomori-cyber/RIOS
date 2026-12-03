@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {assessLoadPath,traceDrive} from './network.mjs';
+const edges=[{id:'grip',a:'tool',b:'holder',support:'supported',capacity:50},{id:'mount',a:'holder',b:'ground',support:'supported',capacity:100}];
+const check = (more={}) => assessLoadPath({edges,source:'tool',grounds:['ground'],demand:40,...more});
+assert.equal(check().status,'ok');
+assert.deepEqual(check({demand:60}).exceeded,['grip']);
+assert.equal(check({edges:edges.slice(0,1)}).status,'no_path');
+assert.equal(check({edges:[...edges,{id:'alternate',a:'tool',b:'ground',support:'supported',capacity:100}]}).status,'ambiguous');
+assert.equal(check({edges:[edges[0],{...edges[1],support:'unknown'}]}).status,'unknown');
+assert.equal(check({edges:[edges[0],{...edges[1],support:'blocked'}]}).status,'no_path');
+const belt=[{id:'belt',a:'wheel_a',b:'wheel_b',ratio:-0.5}];
+let result=traceDrive({edges:belt,sources:[{node:'wheel_b',speed:600}]})[0];
+assert.equal(result.status,'ok'); assert.equal(result.speeds.wheel_a,-1200); assert.equal(result.parents.wheel_a.edge,'belt');
+assert.equal(traceDrive({edges:belt,sources:[]})[0].status,'no_source');
+assert.equal(traceDrive({edges:belt,sources:[{node:'wheel_a',speed:1},{node:'wheel_b',speed:1}]})[0].status,'multiple_sources');
+assert.equal(traceDrive({edges:[...belt,{id:'second',a:'wheel_a',b:'wheel_b',ratio:2}],sources:[{node:'wheel_a',speed:1}]})[0].status,'cycle');
+console.log('PASS 反力経路・容量・曖昧性と単一動力源の探索');
