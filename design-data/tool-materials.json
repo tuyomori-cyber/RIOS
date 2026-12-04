@@ -1,0 +1,4 @@
+{
+  "description":"ゲーム用仮値。材料の相性と係数を示し、実工具の性能ではない。",
+  "materials":[{"id":"TOOL-REF","name":"基準刃材","workpiece_factors":[{"material_id":"MAT-01","factor":1}]}]
+}

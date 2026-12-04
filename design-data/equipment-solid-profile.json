@@ -1,0 +1,5 @@
+{
+  "id":"equipment-example-game-solids-v1",
+  "description":"設備例の幾何診断用に、記載済みの形状の和集合をゲーム内の定義体積とする。実製品の形状・強度・安全性は表さない。ベルトは別途外包扱い。",
+  "exact_definition_ids":["EX-FRAME-01","EX-CARRIAGE-01","EX-GUIDE-01","EX-ACT-01","EX-MOT-01","EX-BRG-01","EX-PUL-DRIVE-050","EX-PUL-SPINDLE-100","EX-CLP-01","SHA-01","BRG-01","CHK-01","CLP-01","DRL-010","WRK-01"]
+}

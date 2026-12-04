@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {evaluateMachiningCapacity} from './machining-capacity.mjs';
+const p={targetRpm:300,feedMmRev:0.1,motorNoLoadRpm:1500,motorStallTorqueNm:10,speedRatio:0.5,maxFeedForceN:2000,maxFeedSpeedMmS:10,torqueCoefficient:0.4,forceCoefficient:500,toolMaterialFactor:1,motorEfficiency:0.9,actuatorEfficiency:0.8,minDiameterMm:1,maxDiameterMm:30,diameterStepMm:1};
+const ok=()=>({status:'ok'});
+let r=evaluateMachiningCapacity(p,ok); assert.equal(r.status,'conditional'); assert.equal(r.maxDiameterMm,17); assert.equal(r.limitingCase.diameterMm,18); assert.ok(r.limitingCase.reasons.includes('motor_torque_or_speed'));
+assert.ok(evaluateMachiningCapacity({...p,toolMaterialFactor:2},ok).maxDiameterMm<r.maxDiameterMm);
+const strong=evaluateMachiningCapacity({...p,motorStallTorqueNm:30},ok);
+assert.ok(strong.feasibleThroughMm>r.maxDiameterMm); assert.equal(strong.status,'range_exhausted'); assert.equal(strong.maxDiameterMm,null);
+assert.equal(evaluateMachiningCapacity({...p,targetRpm:750},ok).status,'infeasible');
+assert.equal(evaluateMachiningCapacity(p).status,'unknown');
+assert.equal(evaluateMachiningCapacity(p,()=>({status:'overload'})).status,'infeasible');
+assert.throws(()=>evaluateMachiningCapacity({...p,feedMmRev:0},ok),/入力不正/);
+console.log('PASS 最大径: 回転数・材料係数・モーター容量・上限と電源未検証');

@@ -2,8 +2,14 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { checkCollisions, validateCollisionGeometry } from './collision.mjs';
+import { checkCollisions } from './collision.mjs';
 import { traceDrive } from './network.mjs';
+import { prepareEquipment } from './equipment-model.mjs';
+import { diagnoseEquipment } from './equipment-diagnostics.mjs';
+import {assessGeneratedLoadPath, buildLoadPathGraph, loadBodyId} from './load-path-graph.mjs';
+import {assessCuttingLoads} from './cutting-loads.mjs';
+import {resolveCuttingContact} from './cutting-contact.mjs';
+import {bodyKey,portKey,unorderedPairKey} from './identifiers.mjs';
 
 const directory = dirname(fileURLToPath(import.meta.url));
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
@@ -25,162 +31,21 @@ const norm = a => Math.sqrt(dot(a, a));
 const mat = (m, v) => m.map(row => dot(row, v));
 const identity = [[1,0,0],[0,1,0],[0,0,1]];
 const multiply = (a, b) => a.map(row => b[0].map((_, i) => row.reduce((sum, v, j) => sum + v * b[j][i], 0)));
-const transpose = m => m[0].map((_, i) => m.map(row => row[i]));
-const rotationValid = m => Array.isArray(m) && m.length === 3 && m.every(unit) && close(dot(m[0],m[1]),0) && close(dot(m[0],m[2]),0) && close(dot(m[1],m[2]),0) && close(dot(m[0], [m[1][1]*m[2][2]-m[1][2]*m[2][1], m[1][2]*m[2][0]-m[1][0]*m[2][2], m[1][0]*m[2][1]-m[1][1]*m[2][0]]),1);
-const axisRotation = (a, q) => { const [x,y,z] = a, c = Math.cos(q), s = Math.sin(q), t = 1-c; return [[t*x*x+c,t*x*y-s*z,t*x*z+s*y],[t*x*y+s*z,t*y*y+c,t*y*z-s*x],[t*x*z-s*y,t*y*z+s*x,t*z*z+c]]; };
-const vector = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 const close = (a, b) => Math.abs(a - b) <= eps;
 const vectorClose = (a, b) => norm(sub(a, b)) <= eps;
-const unit = a => Array.isArray(a) && a.length === 3 && close(norm(a), 1);
-const key = (component, body) => `${component}/${body}`;
+const key = bodyKey;
 const fail = message => { throw new Error(message); };
 
 function validate(catalogue, fixture) {
-  if (fixture.schema_version !== '0.1.0-draft' || fixture.catalog_version !== catalogue.catalog_version) fail('バージョン不一致');
-  const defs = new Map();
-  for (const def of catalogue.definitions) {
-    if (defs.has(def.id)) fail(`部品定義ID重複: ${def.id}`);
-    defs.set(def.id, def);
-    validateCollisionGeometry(def);
-    const bodies = new Set(def.bodies.map(x => x.id));
-    const ports = new Set(def.ports.map(x => x.id));
-    const joints = new Set(def.joints.map(x => x.id));
-    if (bodies.size !== def.bodies.length || ports.size !== def.ports.length || joints.size !== def.joints.length) fail(`${def.id}: ID重複`);
-    if (def.bodies.length ? !bodies.has(def.root_body_id) : def.root_body_id !== null) fail(`${def.id}: root_body_id不正`);
-    for (const p of def.ports) {
-      if (p.body_id !== null && !bodies.has(p.body_id)) fail(`${def.id}/${p.id}: body参照不正`);
-      if (p.body_id === null && (def.bodies.length || p.kind !== 'belt')) fail(`${def.id}/${p.id}: 非剛体ポート不正`);
-      if (p.axis && !unit(p.axis)) fail(`${def.id}/${p.id}: 軸不正`);
-      if (p.attachment && (p.kind !== 'fixed' || p.interface !== 'shaft_surface_20' || p.attachment.kind !== 'axis_segment' || !unit(p.attachment.axis) || !Number.isFinite(p.attachment.min_mm) || !Number.isFinite(p.attachment.max_mm) || p.attachment.min_mm >= p.attachment.max_mm)) fail(`${def.id}/${p.id}: 取付領域不正`);
-      if (p.interface === 'shaft_surface_20' && !p.attachment) fail(`${def.id}/${p.id}: 軸上取付領域が必要`);
-      if (p.interface === 'shaft_bore_20' && (p.kind !== 'fixed' || !unit(p.axis) || !Number.isFinite(p.occupancy_width_mm) || p.occupancy_width_mm <= 0)) fail(`${def.id}/${p.id}: 軸受取付寸法または軸不正`);
-      if (p.interface === 'planar_mount' && (p.kind !== 'fixed' || !unit(p.axis))) fail(`${def.id}/${p.id}: 取付面法線不正`);
-      if (p.kind === 'grip') {
-        if (!unit(p.axis) || p.interface !== 'cylindrical_grip' || !['holder', 'held'].includes(p.role)) fail(`${def.id}/${p.id}: 把持ポート不正`);
-        if (p.role === 'holder' && (!Array.isArray(p.diameter_range_mm) || p.diameter_range_mm.length !== 2 || !(p.diameter_range_mm[0] > 0) || !(p.diameter_range_mm[1] >= p.diameter_range_mm[0]))) fail(`${def.id}/${p.id}: 把持径範囲不正`);
-        if (p.role === 'held' && (!(p.diameter_mm > 0) || !(p.grip_length_mm > 0) || !Number.isFinite(p.grip_length_mm))) fail(`${def.id}/${p.id}: 把持径または把持長不正`);
-        if (p.role === 'holder' && (!(p.grip_width_mm > 0) || !Number.isFinite(p.grip_width_mm) || !(p.min_grip_length_mm > 0) || !Number.isFinite(p.min_grip_length_mm) || p.min_grip_length_mm > p.grip_width_mm)) fail(`${def.id}/${p.id}: 保持幅または必要把持長不正`);
-      }
-    }
-    const children = new Set();
-    for (const j of def.joints) {
-      if (!bodies.has(j.parent_body_id) || !bodies.has(j.child_body_id) || j.parent_body_id === j.child_body_id || children.has(j.child_body_id) || !unit(j.axis)) fail(`${def.id}/${j.id}: joint不正`);
-      if (!['revolute', 'prismatic'].includes(j.type)) fail(`${def.id}/${j.id}: 未対応joint`);
-      if (j.type === 'prismatic' && (!Array.isArray(j.limits_mm) || j.limits_mm.length !== 2 || !j.limits_mm.every(Number.isFinite) || j.limits_mm[0] > j.limits_mm[1])) fail(`${def.id}/${j.id}: 可動範囲不正`);
-      if (!vector(j.frame_on_parent_mm) || !vector(j.frame_on_child_mm) || !rotationValid(j.orientation_on_parent ?? identity) || !rotationValid(j.orientation_on_child ?? identity)) fail(`${def.id}/${j.id}: ジョイント座標系不正`);
-      const q = j.initial_displacement ?? 0;
-      if (!Number.isFinite(q) || (j.type === 'prismatic' && (q < j.limits_mm[0] || q > j.limits_mm[1]))) fail(`${def.id}/${j.id}: 初期変位不正`);
-      children.add(j.child_body_id);
-    }
-    if (def.bodies.length && (children.has(def.root_body_id) || children.size !== def.bodies.length - 1)) fail(`${def.id}: 内部jointは根付き木である必要があります`);
-    for (const b of def.bodies) {
-      let id = b.id; const visited = new Set();
-      while (id !== def.root_body_id) {
-        if (visited.has(id)) fail(`${def.id}: 内部jointが循環`);
-        visited.add(id);
-        const joint = def.joints.find(j => j.child_body_id === id);
-        if (!joint) fail(`${def.id}: 内部jointが未接続`);
-        id = joint.parent_body_id;
-      }
-    }
-    for (const f of def.features) {
-      if (f.body_id && !bodies.has(f.body_id)) fail(`${def.id}: featureのbody参照不正`);
-      if (f.joint_id && !joints.has(f.joint_id)) fail(`${def.id}: featureのjoint参照不正`);
-      if (f.port_id && !ports.has(f.port_id)) fail(`${def.id}: featureのport参照不正`);
-      if (f.end_port_ids && f.end_port_ids.some(id => !ports.has(id))) fail(`${def.id}: belt端点参照不正`);
-      if (f.contact_geometry_id) {
-        const geometry = def.geometry.find(g => g.id === f.contact_geometry_id);
-        if (!geometry || geometry.body_id !== f.body_id || !geometry.purpose.includes('contact')) fail(`${def.id}: 接触形状参照不正`);
-      }
-      if (f.type === 'drill' && (!unit(f.cutting_direction) || !(f.diameter_mm > 0) || !Array.isArray(f.compatible_material_ids))) fail(`${def.id}: ドリル定義不正`);
-      if (f.type === 'workpiece' && (!(f.thickness_mm > 0) || !f.material_id)) fail(`${def.id}: 加工対象定義不正`);
-      if (f.type === 'workpiece' && !materialIds.has(f.material_id)) fail(`${def.id}: 素材参照不正`);
-      if (f.type === 'drill' && f.compatible_material_ids.some(id => !materialIds.has(id))) fail(`${def.id}: 対応素材参照不正`);
-      if (f.type === 'grip_capacity' && (!(f.max_torque_nm > 0) || !(f.max_axial_force_n > 0) || !def.ports.some(p => p.id === f.port_id && p.kind === 'grip' && p.role === 'holder'))) fail(`${def.id}: 保持容量定義不正`);
-    }
-    for (const g of def.geometry) if (!bodies.has(g.body_id)) fail(`${def.id}: geometryのbody参照不正`);
-  }
-  const components = new Map(); const parent = new Map();
+  const {components,defs,bodyPose,bodyPosition} = prepareEquipment(catalogue,fixture,materialIds);
+  const parent = new Map();
   const find = x => { if (!parent.has(x)) fail(`剛体参照不正: ${x}`); if (parent.get(x) !== x) parent.set(x, find(parent.get(x))); return parent.get(x); };
   const union = (a, b) => { const x = find(a), y = find(b); if (x !== y) parent.set(x, y); };
-  for (const c of fixture.components) {
-    if (components.has(c.id) || !defs.has(c.definition_id)) fail(`部品ID重複または定義なし: ${c.id}`);
-    const rows = c.orientation;
-    if (!Array.isArray(rows) || rows.length !== 3 || rows.some(r => !unit(r)) || !close(dot(rows[0], rows[1]), 0) || !close(dot(rows[0], rows[2]), 0) || !close(dot(rows[1], rows[2]), 0)) fail(`${c.id}: 姿勢不正`);
-    const determinant = rows[0][0]*(rows[1][1]*rows[2][2]-rows[1][2]*rows[2][1])-rows[0][1]*(rows[1][0]*rows[2][2]-rows[1][2]*rows[2][0])+rows[0][2]*(rows[1][0]*rows[2][1]-rows[1][1]*rows[2][0]);
-    if (!close(determinant, 1)) fail(`${c.id}: 右手系回転ではない`);
-    components.set(c.id, c);
-    for (const body of defs.get(c.definition_id).bodies) parent.set(key(c.id, body.id), key(c.id, body.id));
-  }
-  // T_world_child = T_world_parent T_parent_joint motion(q) inverse(T_child_joint).
-  function bodyPose(c, bodyId) {
-    const def = defs.get(c.definition_id); let id = bodyId; let position = c.position_mm, orientation = c.orientation; const chain = [];
-    while (id !== def.root_body_id) {
-      const joint = def.joints.find(j => j.child_body_id === id);
-      if (!joint) fail(`${c.id}/${id}: rootに到達できない`);
-      chain.unshift(joint); id = joint.parent_body_id;
-    }
-    for (const j of chain) {
-      const jointOrientation = multiply(orientation, j.orientation_on_parent ?? identity);
-      const axis = mat(transpose(j.orientation_on_parent ?? identity), j.axis);
-      const q = j.initial_displacement ?? 0;
-      const motionRotation = j.type === 'revolute' ? axisRotation(axis, q) : identity;
-      const motionPosition = j.type === 'prismatic' ? scale(axis, q) : [0,0,0];
-      const childOrientation = multiply(multiply(jointOrientation, motionRotation), transpose(j.orientation_on_child ?? identity));
-      position = sub(add(add(position, mat(orientation, j.frame_on_parent_mm)), mat(jointOrientation, motionPosition)), mat(childOrientation, j.frame_on_child_mm));
-      orientation = childOrientation;
-    }
-    return {position, orientation};
-  }
-  const bodyPosition = (c, id) => bodyPose(c, id).position;
-  const endpoint = e => {
-    const c = components.get(e.component_id); if (!c) fail(`部品がない: ${e.component_id}`);
-    const p = defs.get(c.definition_id).ports.find(x => x.id === e.port_id); if (!p) fail(`ポートがない: ${e.component_id}/${e.port_id}`);
-    let local = p.position_mm || [0, 0, 0];
-    if (p.attachment) {
-      if (p.attachment.kind !== 'axis_segment' || !Number.isFinite(e.attachment?.offset_mm)) fail('軸上取付位置が必要');
-      const offset = e.attachment.offset_mm;
-      if (offset < p.attachment.min_mm || offset > p.attachment.max_mm) fail('取付位置が軸の範囲外');
-      local = add(local, scale(p.attachment.axis, offset));
-    } else if (e.attachment) fail('取付領域がないポートに取付位置を指定');
-    const pose = p.body_id === null ? null : bodyPose(c, p.body_id);
-    return { c, p, position: pose ? add(pose.position, mat(pose.orientation, local)) : null, axis: pose && p.axis ? mat(pose.orientation, p.axis) : pose && p.attachment ? mat(pose.orientation, p.attachment.axis) : null };
-  };
-  const seen = new Map(), occupancy = new Map(), links = new Map(), connectionIds = new Set();
-  const compatible = (a, b) => a === b && ['mount', 'planar_mount', 'shaft_end_20', 'cylindrical_grip'].includes(a) || [a,b].sort().join('/') === 'shaft_bore_20/shaft_surface_20' || [a,b].sort().join('/') === 'belt_end/belt_wheel';
-  for (const conn of fixture.connections) {
-    if (connectionIds.has(conn.id)) fail(`接続ID重複: ${conn.id}`); connectionIds.add(conn.id);
-    const a = endpoint(conn.a), b = endpoint(conn.b);
-    if (conn.a.component_id === conn.b.component_id || a.p.kind !== b.p.kind || !compatible(a.p.interface, b.p.interface)) fail(`${conn.id}: ポート不適合`);
-    for (const e of [conn.a, conn.b]) { const k = `${e.component_id}/${e.port_id}`; seen.set(k, (seen.get(k) || 0) + 1); const p = endpoint(e).p; if (p.max_connections !== null && seen.get(k) > p.max_connections) fail(`${k}: 接続数超過`); }
-    if (a.p.kind === 'fixed' || a.p.kind === 'grip') {
-      if (!vectorClose(a.position, b.position)) fail(`${conn.id}: 接続位置不一致`);
-      if (a.p.interface === 'planar_mount') {
-        if (!a.axis || !b.axis || !close(dot(a.axis, b.axis), -1)) fail(`${conn.id}: 取付面の法線が対向しない`);
-      } else if (a.axis && b.axis && !close(Math.abs(dot(a.axis, b.axis)), 1)) fail(`${conn.id}: 軸不一致`);
-      if (a.p.kind === 'grip') {
-        if (a.p.role === b.p.role) fail(`${conn.id}: 把持の役割不一致`);
-        const holder = a.p.role === 'holder' ? a.p : b.p, held = a.p.role === 'held' ? a.p : b.p;
-        if (held.diameter_mm < holder.diameter_range_mm[0] || held.diameter_mm > holder.diameter_range_mm[1]) fail(`${conn.id}: 把持径の範囲外`);
-        if (Math.min(holder.grip_width_mm, held.grip_length_mm) < holder.min_grip_length_mm) fail(`${conn.id}: 把持長不足`);
-      }
-      union(key(a.c.id, a.p.body_id), key(b.c.id, b.p.body_id));
-      const segment = a.p.attachment ? [a, conn.a, b] : b.p.attachment ? [b, conn.b, a] : null;
-      if (segment) {
-        const [shaft, ref, receiver] = segment, width = receiver.p.occupancy_width_mm;
-        if (!Number.isFinite(width) || width <= 0) fail(`${conn.id}: 取付幅未定義`);
-        const lo = ref.attachment.offset_mm - width / 2, hi = ref.attachment.offset_mm + width / 2;
-        if (lo < shaft.p.attachment.min_mm || hi > shaft.p.attachment.max_mm) fail(`${conn.id}: 軸端からはみ出し`);
-        const k = `${ref.component_id}/${ref.port_id}`; const intervals = occupancy.get(k) || [];
-        if (intervals.some(i => lo < i[1] - eps && hi > i[0] + eps)) fail(`${conn.id}: 軸上占有重複`);
-        intervals.push([lo, hi]); occupancy.set(k, intervals);
-      }
-    } else {
-      const belt = a.p.body_id === null ? a : b, wheel = a.p.body_id === null ? b : a;
-      if (belt.p.body_id !== null || wheel.p.body_id === null) fail(`${conn.id}: belt端点不正`);
-      links.set(`${belt.c.id}/${belt.p.id}`, wheel);
-    }
-  }
+  for (const c of components.values()) for (const body of defs.get(c.definition_id).bodies) parent.set(key(c.id,body.id),key(c.id,body.id));
+  const diagnosis = diagnoseEquipment(fixture.connections, components, defs, bodyPose);
+  if (diagnosis.connection.status === 'invalid') fail(diagnosis.connection.reason);
+  const {fixedPairs, links} = diagnosis.connection;
+  for (const [a,b] of fixedPairs) union(key(a.componentId,a.bodyId), key(b.componentId,b.bodyId));
   const groups = new Set([...parent.keys()].map(find));
   const jointGroups = new Map();
   for (const c of components.values()) for (const j of defs.get(c.definition_id).joints) {
@@ -190,7 +55,7 @@ function validate(catalogue, fixture) {
     const axis = mat(pose.orientation, j.axis);
     const origin = add(pose.position, mat(pose.orientation, j.frame_on_parent_mm));
     const ordinary = (j.initial_displacement ?? 0) === 0 && [j.orientation_on_parent ?? identity, j.orientation_on_child ?? identity].every(m => m.every((row, i) => vectorClose(row, identity[i])));
-    const pair = [a,b].sort().join('|'); const existing = jointGroups.get(pair);
+    const pair = unorderedPairKey(a,b); const existing = jointGroups.get(pair);
     if (existing) {
       if (existing.type !== j.type || !close(Math.abs(dot(existing.axis, axis)), 1)) fail(`${c.id}/${j.id}: 並列拘束の方向不一致`);
       if (j.type === 'revolute') {
@@ -204,12 +69,13 @@ function validate(catalogue, fixture) {
         if (existing.limits[0] > existing.limits[1] + eps) fail('可動範囲の共通部分がない');
       }
       existing.members.push(`${c.id}/${j.id}`);
-    } else jointGroups.set(pair, {a, b, type: j.type, axis, origin, ordinary, initial:j.initial_displacement ?? 0, members: [`${c.id}/${j.id}`], limits: j.limits_mm?.slice()});
+      existing.memberIds.push(key(c.id,j.id));
+    } else jointGroups.set(pair, {a, b, type: j.type, axis, origin, ordinary, initial:j.initial_displacement ?? 0, members: [`${c.id}/${j.id}`], memberIds:[key(c.id,j.id)], limits: j.limits_mm?.slice()});
   }
   const transmissions = [];
   for (const c of components.values()) {
     const def = defs.get(c.definition_id), belt = def.features.find(f => f.type === 'open_belt'); if (!belt) continue;
-    const ends = belt.end_port_ids.map(id => links.get(`${c.id}/${id}`));
+    const ends = belt.end_port_ids.map(id => links.get(portKey(c.id,id)));
     if (!ends[0] || !ends[1]) continue; // 未接続ベルトは伝達を生成しない。
     const [a,b] = ends; if (a.c.id === b.c.id) fail('同じプーリーへのベルト接続');
     if (!close(Math.abs(dot(a.axis,b.axis)),1)) fail('ベルトの軸が平行でない');
@@ -222,16 +88,23 @@ function validate(catalogue, fixture) {
     transmissions.push({drive: a.c.id, driven: b.c.id, ratio: sign*p1.diameter_mm/p2.diameter_mm, reverse_ratio: sign*p2.diameter_mm/p1.diameter_mm});
   }
   const collision = checkCollisions(components, defs, bodyPose);
-  return {groups, jointGroups, transmissions, find, components, defs, bodyPosition, bodyPose, collision};
+  return {groups, jointGroups, transmissions, find, components, defs, bodyPosition, bodyPose, collision, diagnosis};
 }
 
 function checkExpected(fixture, result) {
+  // 既存fixtureの期待値は表示用文字列。曖昧な参照は推測せず拒否する。
+  const jointRef = label => {
+    const matches = [...result.components.values()].flatMap(c => result.defs.get(c.definition_id).joints.filter(j => `${c.id}/${j.id}` === label).map(j => key(c.id,j.id)));
+    if (matches.length !== 1) fail(`ジョイント期待値が不明または曖昧: ${label}`);
+    return matches[0];
+  };
   assert.equal(result.groups.size, fixture.expectations.rigid_groups, `${fixture.id}: 剛体グループ数`);
   assert.equal(result.jointGroups.size, fixture.expectations.effective_joints.length, `${fixture.id}: 実効ジョイント数`);
   for (const expected of fixture.expectations.effective_joints) {
-    const group = [...result.jointGroups.values()].find(g => g.members.includes(expected.members[0]));
+    const expectedIds = expected.members.map(jointRef);
+    const group = [...result.jointGroups.values()].find(g => g.memberIds.includes(expectedIds[0]));
     assert.ok(group, `${fixture.id}: ジョイントなし`); assert.equal(group.type, expected.type);
-    assert.deepEqual([...group.members].sort(), [...expected.members].sort());
+    assert.deepEqual([...group.memberIds].sort(), expectedIds.sort());
     if (expected.limits_mm) assert.deepEqual(group.limits, expected.limits_mm);
   }
   const t = fixture.expectations.transmission;
@@ -242,7 +115,7 @@ function checkExpected(fixture, result) {
   }
   const f = fixture.expectations.follow_check;
   if (f) {
-    const group = [...result.jointGroups.values()].find(g => g.members.includes(f.joint));
+    const group = [...result.jointGroups.values()].find(g => g.memberIds.includes(jointRef(f.joint)));
     const component = result.components.get(f.component_id), def = result.defs.get(component.definition_id);
     assert.equal(result.find(key(component.id,def.root_body_id)),group.b);
     assert.ok(vectorClose(scale(group.axis,f.delta_mm),f.expected_delta_mm));
@@ -254,25 +127,37 @@ function checkExpected(fixture, result) {
     const drill = toolDef.features.find(x => x.type === 'drill'), piece = workDef.features.find(x => x.type === 'workpiece');
     assert.ok(drill && piece, '加工機能がない');
     assert.ok(drill.compatible_material_ids.includes(piece.material_id), '工具と素材が不適合');
-    const tip = toolDef.geometry.find(x => x.id === drill.contact_geometry_id), surface = workDef.geometry.find(x => x.id === piece.contact_geometry_id);
-    assert.equal(tip.shape.type, 'point'); assert.equal(surface.shape.type, 'disk');
-    const point = add(result.bodyPosition(tool, tip.body_id), mat(result.bodyPose(tool, tip.body_id).orientation, tip.shape.position_mm));
-    const center = add(result.bodyPosition(work, surface.body_id), mat(result.bodyPose(work, surface.body_id).orientation, surface.shape.center_mm));
-    const normal = mat(result.bodyPose(work, surface.body_id).orientation, surface.shape.normal), direction = mat(result.bodyPose(tool, drill.body_id).orientation, drill.cutting_direction);
-    assert.ok(unit(normal) && unit(direction));
-    const relative = sub(point, center), height = dot(relative, normal);
-    assert.ok(close(height, 0) && norm(sub(relative, scale(normal,height))) <= (surface.shape.diameter_mm - drill.diameter_mm) / 2 + eps, '加工面の範囲外');
-    assert.ok(close(dot(normal, direction), -1), '切削方向が不適合');
+    const {point} = resolveCuttingContact({components:result.components,defs:result.defs,bodyPose:result.bodyPose,tool:{componentId:tool.id,featureId:drill.id},workpiece:{componentId:work.id,featureId:piece.id}});
     assert.ok(vectorClose(point, contact.point_mm), '接触点が不一致');
     const groupOf = id => { const c = result.components.get(id), def = result.defs.get(c.definition_id); return result.find(key(id, def.root_body_id)); };
-    const rotary = [...result.jointGroups.values()].find(g => g.members.includes('motor/rotation'));
+    const rotary = [...result.jointGroups.values()].find(g => g.memberIds.includes(key('motor','rotation')));
     assert.ok(rotary && groupOf(contact.rotating_component) === rotary.b && groupOf(contact.fixed_component) === rotary.a, '回転側・固定側の保持が不一致');
   }
 }
 
-for (const fixture of fixtures) { const result = validate(catalog, fixture); checkExpected(fixture, result); console.log(`PASS ${fixture.id} (形状重複: ${result.collision.collisions.length}件、未検査: ${result.collision.unknown.length}件)`); for (const pair of result.collision.collisions) console.log(`  仮形状の重複: ${pair.join(' / ')}`); }
+const expectedCandidateCounts = new Map([['parallel-bearings',1],['parallel-slide',4],['belt-transmission',1],['holding-rotating-tool',2],['holding-rotating-workpiece',5]]);
+for (const fixture of fixtures) {
+  const result = validate(catalog, fixture); checkExpected(fixture, result);
+  assert.equal(result.diagnosis.status,'unknown');
+  assert.ok(result.diagnosis.geometry.issues.some(i => i.reason === 'missing_geometry' && i.componentId === 'ground'));
+  if (fixture.id === 'belt-transmission') assert.ok(result.diagnosis.geometry.issues.some(i => i.reason === 'non_rigid_geometry_unavailable'));
+  assert.equal(result.collision.collisions.length,expectedCandidateCounts.get(fixture.id));
+  for (const candidate of result.collision.collisions) {
+    const match = result.diagnosis.geometry.pairs.find(p => p.shapePairs.some(s => s.result === 'overlap' && candidate.includes(`${p.a.componentId}/${p.a.bodyId}/${s.a}`) && candidate.includes(`${p.b.componentId}/${p.b.bodyId}/${s.b}`)));
+    assert.ok(match,`${fixture.id}: 重複候補が設備診断にない`);
+    assert.equal(match.status,'unknown');
+    assert.ok(match.reasons.includes('approximate_geometry'));
+  }
+  console.log(`PASS ${fixture.id} (設備診断: ${result.diagnosis.status}、形状重複候補: ${result.collision.collisions.length}件、未検査: ${result.collision.unknown.length}件)`);
+  const reasons = new Map();
+  for (const reason of [...result.diagnosis.geometry.issues.map(i => i.reason), ...result.diagnosis.geometry.pairs.flatMap(p => p.reasons)]) reasons.set(reason,(reasons.get(reason) || 0)+1);
+  console.log(`  診断理由: ${[...reasons].map(([reason,count]) => `${reason}=${count}`).join(', ')}`);
+  for (const pair of result.collision.collisions) console.log(`  仮形状の重複: ${pair.join(' / ')}`);
+}
 const clone = value => structuredClone(value);
 const bearings = fixtures[0], slide = fixtures[1], belt = fixtures[2];
+const badComponentPosition = clone(bearings); badComponentPosition.components[0].position_mm = [NaN,0,0];
+assert.throws(() => validate(catalog,badComponentPosition),/位置不正/);
 const badPosition = clone(bearings); badPosition.components.find(c => c.id === 'bearing2').position_mm[0] = 1;
 assert.throws(() => validate(catalog,badPosition), /位置不一致/);
 const badOverlap = clone(bearings); badOverlap.components.find(c => c.id === 'bearing2').position_mm[2] = 40; badOverlap.connections.find(c => c.id === 'bearing2_mount').a.port_id = 'p40'; badOverlap.connections.find(c => c.id === 'bearing1_mount').a.port_id = 'p120';
@@ -309,6 +194,7 @@ for (const fixture of [toolFixture, workFixture]) {
   const transformedResult = validate(catalog, transformed);
   checkExpected(transformed, transformedResult);
   assert.deepEqual(transformedResult.collision, validate(catalog, fixture).collision);
+  assert.deepEqual(transformedResult.diagnosis.geometry, validate(catalog, fixture).diagnosis.geometry);
 }
 console.log('PASS 工具径30mmの保持、全体の90度回転・平行移動');
 
@@ -379,6 +265,28 @@ const badSegment = clone(catalog); badSegment.definitions.find(d => d.id === 'SH
 assert.throws(() => validate(badSegment, bearings), /取付領域不正/);
 console.log('PASS 軸端・占有区間の境界、軸・寸法の不正');
 
+// 軸・軸受fixture: 中空円筒の正常な挿入は幾何だけで確認し、偏心・傾き・径は接続の整合性で拒否する。
+const inserted = validate(catalog, bearings);
+assert.ok(!inserted.collision.collisions.some(pair => pair.some(id => id.includes('shaft_collision')) && pair.some(id => id.includes('inner_ring_collision'))), '正常な軸挿入が干渉になった');
+const eccentricBearing = clone(bearings); eccentricBearing.components.find(c => c.id === 'bearing1').position_mm[0] = 1;
+assert.throws(() => validate(catalog, eccentricBearing), /接続位置不一致/);
+const tiltedBearing = clone(bearings); tiltedBearing.components.find(c => c.id === 'bearing1').orientation = [[1,0,0],[0,0,-1],[0,1,0]];
+assert.throws(() => validate(catalog, tiltedBearing), /軸不一致/);
+const wrongBore = clone(catalog); wrongBore.definitions.find(d => d.id === 'BRG-01').ports.find(p => p.id === 'bore').interface = 'shaft_bore_25';
+assert.throws(() => validate(wrongBore, bearings), /ポート不適合/);
+const shiftedBearing = axisFixture(40, 191);
+assert.throws(() => validate(catalog, shiftedBearing), /軸端からはみ出し/);
+const transformedBearings = clone(bearings), bearingRotation = [[1,0,0],[0,0,-1],[0,1,0]], bearingShift = [200,-30,80];
+for (const c of transformedBearings.components) {
+  c.position_mm = add(mat(bearingRotation, c.position_mm), bearingShift);
+  c.orientation = multiply(bearingRotation, c.orientation);
+}
+const transformedBearingResult = validate(catalog, transformedBearings);
+assert.deepEqual(transformedBearingResult.collision, inserted.collision);
+assert.deepEqual(transformedBearingResult.diagnosis.geometry, inserted.diagnosis.geometry);
+checkExpected(transformedBearings, transformedBearingResult);
+console.log('PASS 軸・軸受: 挿入、径不一致、偏心、傾き、範囲外、全体変換');
+
 // 干渉専用の形状で、接触・内部重複・未検査を分ける。
 const collisionCatalog = clone(catalog), groundDef = collisionCatalog.definitions.find(d => d.id === 'GND-01');
 groundDef.bodies[0].collision_quality = 'exact';
@@ -402,11 +310,21 @@ assert.deepEqual(validate(cylinderCatalog,cylinderFixture).collision,{collisions
 ringDef.geometry[0].shape.inner_radius_mm=9;
 assert.equal(validate(cylinderCatalog,cylinderFixture).collision.collisions.length,1);
 cylinderFixture.components[1].position_mm=[1,0,0];
-assert.equal(validate(cylinderCatalog,cylinderFixture).collision.unknown.length,1);
+assert.equal(validate(cylinderCatalog,cylinderFixture).collision.collisions.length,1);
 const realBearingCollision=validate(catalog,bearings).collision;
 assert.ok(!realBearingCollision.collisions.some(pair => pair.some(id => id.includes('shaft_collision')) && pair.some(id => id.includes('inner_ring_collision')))); assert.ok(realBearingCollision.unknown.length > 0);
 const tightBore=clone(catalog); tightBore.definitions.find(d => d.id === 'BRG-01').geometry.find(g => g.id === 'inner_ring_collision').shape.inner_radius_mm=9;
 assert.ok(validate(tightBore,bearings).collision.collisions.some(pair => pair.some(id => id.includes('shaft_collision')) && pair.some(id => id.includes('inner_ring_collision'))));
+const bearingGroups = validate(tightBore, bearings);
+assert.equal(bearingGroups.find(key('shaft','shaft')), bearingGroups.find(key('bearing1','inner')));
+assert.ok(bearingGroups.collision.collisions.some(pair => pair.includes('shaft/shaft/shaft_collision') && pair.includes('bearing1/inner/inner_ring_collision')), '固定接続された同一グループの剛体間重複が必要');
+const outsideCatalog = clone(catalog);
+outsideCatalog.definitions.find(d => d.id === 'BRG-01').geometry.push({id:'outside_collision',body_id:'inner',purpose:['collision'],shape:{type:'cylinder',center_mm:[0,0,30],axis:[0,0,1],length_mm:10,inner_radius_mm:9,outer_radius_mm:15}});
+assert.ok(validate(outsideCatalog,bearings).collision.collisions.some(pair => pair.includes('shaft/shaft/shaft_collision') && pair.includes('bearing1/inner/outside_collision')), '軸受取付幅の外の重複が必要');
+const sameBodyCatalog = clone(collisionCatalog);
+sameBodyCatalog.definitions.find(d => d.id === 'GND-01').geometry.push({id:'second',body_id:'base',purpose:['collision'],shape:{type:'box',center_mm:[0,0,0],size_mm:[10,10,10]}});
+const oneBodyFixture = {...collisionFixture, components:[collisionFixture.components[0]]};
+assert.deepEqual(validate(sameBodyCatalog, oneBodyFixture).collision, {collisions:[],unknown:[]});
 console.log('PASS 初期姿勢の直方体・同軸円筒干渉と未検査診断');
 
 // 並列直線の座標を初期姿勢基準で変換する。
@@ -467,6 +385,88 @@ const reverse=fixtureDriveGraph(beltResult,belt,'driven_pulley',600);
 assert.equal(forward[0].status,'ok'); assert.ok(Object.values(forward[0].speeds).some(v=>close(v,600)));
 assert.equal(reverse[0].status,'ok'); assert.ok(Object.values(reverse[0].speeds).some(v=>close(v,1200)));
 console.log('PASS 実fixtureの回転支持と明示した動力源からの両方向探索');
+
+// 実fixtureの元の剛体・接続・ジョイントを残して方向別の反力経路を生成する。
+const loadGraph = (fixture,kind,direction) => {
+  const result = validate(catalog,fixture);
+  return buildLoadPathGraph({fixture,components:result.components,defs:result.defs,bodyPose:result.bodyPose,kind,direction});
+};
+const axialLoads = loadGraph(bearings,'force',[0,0,1]);
+const bearingEdge = id => JSON.stringify(['joint',id,'rotation']);
+assert.equal(axialLoads.edges.find(e => e.id === bearingEdge('bearing1')).capacity,5000);
+assert.equal(assessGeneratedLoadPath({graph:axialLoads,source:loadBodyId('shaft','shaft'),demand:500}).status,'ambiguous');
+const radialLoads = loadGraph(bearings,'force',[1,0,0]);
+assert.equal(radialLoads.edges.find(e => e.id === bearingEdge('bearing1')).reason,'bearing_radial');
+const torqueLoads = loadGraph(bearings,'torque',[0,0,1]);
+assert.equal(torqueLoads.edges.find(e => e.id === bearingEdge('bearing1')).support,'blocked');
+assert.equal(torqueLoads.edges.find(e => e.id === bearingEdge('motor')).support,'unknown');
+const singleBearing = clone(bearings);
+singleBearing.connections = singleBearing.connections.filter(c => !['motor_shaft','bearing2_shaft'].includes(c.id));
+const onePath = loadGraph(singleBearing,'force',[0,0,1]);
+assert.equal(assessGeneratedLoadPath({graph:onePath,source:loadBodyId('shaft','shaft'),demand:500}).status,'unknown');
+const disconnected = clone(singleBearing); disconnected.connections = disconnected.connections.filter(c => c.id !== 'bearing1_shaft');
+assert.equal(assessGeneratedLoadPath({graph:loadGraph(disconnected,'force',[0,0,1]),source:loadBodyId('shaft','shaft'),demand:500}).status,'no_path');
+const gripping = loadGraph(toolFixture,'force',[0,0,1]);
+assert.equal(gripping.edges.find(e => e.id === JSON.stringify(['connection','workpiece_grip'])).capacity,5000);
+assert.equal(assessGeneratedLoadPath({graph:gripping,source:loadBodyId('workpiece','body'),demand:500}).status,'unknown');
+const gripTorque = loadGraph(toolFixture,'torque',[0,0,1]);
+assert.equal(gripTorque.edges.find(e => e.id === JSON.stringify(['connection','workpiece_grip'])).capacity,60);
+assert.equal(loadGraph(slide,'force',[0,0,1]).edges.find(e => e.id === JSON.stringify(['joint','guide','slide'])).support,'blocked');
+assert.equal(loadGraph(slide,'force',[0,0,1]).edges.find(e => e.id === JSON.stringify(['joint','actuator','slide'])).support,'unknown');
+const obliqueLoads = loadGraph(bearings,'force',[Math.SQRT1_2,0,Math.SQRT1_2]);
+assert.equal(obliqueLoads.edges.find(e => e.id === bearingEdge('bearing1')).support,'unknown');
+assert.equal(loadGraph(belt,'force',[0,0,1]).edges.find(e => e.reason === 'belt_load_transfer_unknown').support,'unknown');
+const rotatedLoads = loadGraph(transformedBearings,'force',[0,-1,0]);
+assert.deepEqual(rotatedLoads.edges,axialLoads.edges);
+assert.equal(assessGeneratedLoadPath({graph:rotatedLoads,source:loadBodyId('shaft','shaft'),demand:500}).status,'ambiguous');
+assert.throws(() => loadGraph(bearings,'force',[0,0,2]),/反力方向または種類不正/);
+assert.throws(() => assessGeneratedLoadPath({graph:axialLoads,source:loadBodyId('missing','body'),demand:1}),/反力源の剛体がない/);
+console.log('PASS 実fixtureからの方向別反力経路: 容量・分岐・切断・自由方向・全体変換');
+
+// 接触点に入力した工具側荷重を両側に作用させ、各経路を独立に調べる。
+const cuttingLoads = (fixture,forceOnTool,torqueOnTool,point=fixture.expectations.contact.point_mm) => {
+  const result = validate(catalog,fixture);
+  return assessCuttingLoads({fixture,components:result.components,defs:result.defs,bodyPose:result.bodyPose,tool:{componentId:'drill',featureId:'cutting'},workpiece:{componentId:'workpiece',featureId:'workpiece'},point,forceOnTool,torqueOnTool});
+};
+for (const fixture of [toolFixture,workFixture]) {
+  const assessed = cuttingLoads(fixture,[0,0,500],[0,0,4]);
+  assert.deepEqual(assessed.loads.force.tool.vector,[0,0,500]);
+  assert.ok(vectorClose(assessed.loads.force.workpiece.vector,[0,0,-500]));
+  assert.ok(vectorClose(assessed.loads.torque.workpiece.vector,[0,0,-4]));
+  assert.equal(assessed.loads.force.tool.status,'unknown');
+  assert.equal(assessed.loads.force.workpiece.status,'unknown');
+  const cut = clone(fixture); cut.connections = cut.connections.filter(c => c.id !== 'workpiece_grip');
+  const severed = cuttingLoads(cut,[0,0,500],[0,0,4]);
+  assert.equal(severed.loads.force.workpiece.status,'no_path');
+  assert.equal(severed.loads.force.tool.status,'unknown');
+  const cutTool = clone(fixture); cutTool.connections = cutTool.connections.filter(c => c.id !== 'tool_grip');
+  const severedTool = cuttingLoads(cutTool,[0,0,500],[0,0,4]);
+  assert.equal(severedTool.loads.force.tool.status,'no_path');
+  assert.equal(severedTool.loads.force.workpiece.status,'unknown');
+  const boundary = cuttingLoads(fixture,[0,0,5000],[0,0,60]);
+  assert.equal(boundary.loads.force.tool.capacityExceededCandidates.length,0);
+  assert.equal(boundary.loads.torque.workpiece.capacityExceededCandidates.length,0);
+  const excess = cuttingLoads(fixture,[0,0,6000],[0,0,70]);
+  for (const side of ['tool','workpiece']) {
+    assert.equal(excess.loads.force[side].status,'unknown');
+    assert.ok(excess.loads.force[side].capacityExceededCandidates.some(x => x.capacity === 5000));
+    assert.ok(excess.loads.torque[side].capacityExceededCandidates.some(x => x.capacity === 60));
+  }
+  const rotation = [[1,0,0],[0,0,-1],[0,1,0]], shift = [200,-30,80], moved = clone(fixture);
+  for (const c of moved.components) { c.position_mm = add(mat(rotation,c.position_mm),shift); c.orientation = multiply(rotation,c.orientation); }
+  moved.expectations.contact.point_mm = add(mat(rotation,moved.expectations.contact.point_mm),shift);
+  const turned = cuttingLoads(moved,mat(rotation,[0,0,500]),mat(rotation,[0,0,4]));
+  for (const kind of ['force','torque']) for (const side of ['tool','workpiece']) {
+    assert.equal(turned.loads[kind][side].status,assessed.loads[kind][side].status);
+    assert.deepEqual(turned.loads[kind][side].edges,assessed.loads[kind][side].edges);
+    assert.ok(vectorClose(turned.loads[kind][side].vector,mat(rotation,assessed.loads[kind][side].vector)));
+  }
+  assert.throws(() => cuttingLoads(fixture,[0,0,500],[0,0,4],add(fixture.expectations.contact.point_mm,[1,0,0])),/接触条件/);
+  assert.equal(cuttingLoads(fixture,[0,0,0],[0,0,0]).loads.force.tool.status,'no_load');
+  assert.equal(cuttingLoads(fixture,[0,0,0],[0,0,4]).loads.torque.workpiece.status,'unknown');
+}
+assert.throws(() => cuttingLoads(toolFixture,[NaN,0,0],[0,0,0]),/荷重ベクトル不正/);
+console.log('PASS 加工点両側の反力: 逆向き荷重、片側切断、保持容量超過候補、全体変換');
 
 // 実形状を未確定の抽象基盤以外は、全剛体に試作形状がある。
 for (const def of catalog.definitions) {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {assessLoadPath,traceDrive} from './network.mjs';
+import {assessGeneratedLoadPath} from './load-path-graph.mjs';
 const edges=[{id:'grip',a:'tool',b:'holder',support:'supported',capacity:50},{id:'mount',a:'holder',b:'ground',support:'supported',capacity:100}];
 const check = (more={}) => assessLoadPath({edges,source:'tool',grounds:['ground'],demand:40,...more});
 assert.equal(check().status,'ok');
@@ -14,4 +15,9 @@ assert.equal(result.status,'ok'); assert.equal(result.speeds.wheel_a,-1200); ass
 assert.equal(traceDrive({edges:belt,sources:[]})[0].status,'no_source');
 assert.equal(traceDrive({edges:belt,sources:[{node:'wheel_a',speed:1},{node:'wheel_b',speed:1}]})[0].status,'multiple_sources');
 assert.equal(traceDrive({edges:[...belt,{id:'second',a:'wheel_a',b:'wheel_b',ratio:2}],sources:[{node:'wheel_a',speed:1}]})[0].status,'cycle');
+const generated = {nodes:['tool','holder','ground'],grounds:['ground'],edges};
+assert.equal(assessGeneratedLoadPath({graph:generated,source:'tool',demand:40}).status,'unknown');
+assert.equal(assessGeneratedLoadPath({graph:generated,source:'tool',demand:60}).status,'over_capacity');
+assert.equal(assessGeneratedLoadPath({graph:{...generated,grounds:[]},source:'tool',demand:40}).reason,'ground_not_defined');
+assert.throws(() => assessGeneratedLoadPath({graph:generated,source:'tool',demand:-1}),/反力入力不正/);
 console.log('PASS 反力経路・容量・曖昧性と単一動力源の探索');

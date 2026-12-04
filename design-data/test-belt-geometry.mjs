@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {prepareEquipment} from './equipment-model.mjs';
+import {diagnoseEquipment} from './equipment-diagnostics.mjs';
+import {buildBeltCollisionEnvelope} from './belt-geometry.mjs';
+import {classifyGeometryPair} from './collision.mjs';
+import {makeExampleSolidCatalog} from './equipment-solid-profile.mjs';
+const read=p=>JSON.parse(readFileSync(new URL(p,import.meta.url),'utf8'));
+const base=read('./component_catalog.json'); base.definitions.push(...read('./equipment-example-catalog.json').definitions);
+const profile=read('./equipment-solid-profile.json'), catalog=makeExampleSolidCatalog(base,profile);
+const ids=new Set(read('./material_catalog.json').materials.map(x=>x.id)), fixture=read('./fixtures/equipment_a_draft.json');
+const model=prepareEquipment(catalog,fixture,ids), belt=model.components.get('belt'), def=model.defs.get(belt.definition_id);
+const envelope=buildBeltCollisionEnvelope(belt,def,model.connection,model.defs);
+assert.equal(envelope.body.quality,'outer_bound'); assert.equal(envelope.body.shapes.length,4);
+assert.equal(envelope.body.shapes.filter(s=>s.guaranteed_solid).length,2);
+const span=envelope.body.shapes.find(s=>s.guaranteed_solid);
+const obstacle={type:'box',center:span.center,axes:span.axes,half:[1,1,1]};
+assert.equal(classifyGeometryPair(span,obstacle),'overlap');
+const far={...obstacle,center:obstacle.center.map((x,i)=>x+1000*span.axes[1][i])};
+assert.equal(classifyGeometryPair(span,far),'separated');
+const noWidth=structuredClone(def); delete noWidth.features[0].collision_width_mm;
+assert.equal(buildBeltCollisionEnvelope(belt,noWidth,model.connection,model.defs).reason,'belt_collision_dimensions_unavailable');
+const unlinked=structuredClone(fixture); unlinked.connections=unlinked.connections.filter(c=>c.id!=='belt_b');
+const incomplete=prepareEquipment(catalog,unlinked,ids);
+assert.equal(buildBeltCollisionEnvelope(incomplete.components.get('belt'),incomplete.defs.get(belt.definition_id),incomplete.connection,incomplete.defs).reason,'belt_end_unconnected');
+assert.ok(diagnoseEquipment(unlinked.connections,incomplete.components,incomplete.defs,incomplete.bodyPose).geometry.issues.some(i=>i.reason==='belt_end_unconnected'));
+const misaligned=structuredClone(catalog); misaligned.definitions.find(d=>d.id==='EX-PUL-SPINDLE-100').ports.find(p=>p.id==='belt').position_mm=[0,0,0];
+const invalid=prepareEquipment(misaligned,fixture,ids);
+assert.equal(buildBeltCollisionEnvelope(invalid.components.get('belt'),invalid.defs.get(belt.definition_id),invalid.connection,invalid.defs).reason,'belt_geometry_invalid');
+for(const name of ['equipment_a_draft','equipment_b_draft']) {
+  const f=read(`./fixtures/${name}.json`), m=prepareEquipment(catalog,f,ids), d=diagnoseEquipment(f.connections,m.components,m.defs,m.bodyPose);
+  assert.equal(d.connection.status,'valid'); assert.equal(d.status,'clear');
+  const wheels=d.geometry.pairs.filter(p=>[p.a.componentId,p.b.componentId].includes('belt') && [p.a.componentId,p.b.componentId].some(x=>['drive_pulley','driven_pulley'].includes(x)));
+  assert.equal(wheels.length,2); assert.ok(wheels.every(p=>p.status==='nonoverlap'));
+  assert.equal(d.geometry.issues.length,0);
+  const turn=[[1,0,0],[0,0,-1],[0,1,0]], mat=(a,v)=>a.map(row=>row.reduce((s,x,i)=>s+x*v[i],0));
+  const mul=(a,b)=>a.map(row=>b[0].map((_,i)=>row.reduce((s,x,j)=>s+x*b[j][i],0)));
+  const moved=structuredClone(f);
+  for(const c of moved.components) { c.position_mm=mat(turn,c.position_mm).map((x,i)=>x+[40,20,60][i]); c.orientation=mul(turn,c.orientation); }
+  const movedModel=prepareEquipment(catalog,moved,ids), movedDiag=diagnoseEquipment(moved.connections,movedModel.components,movedModel.defs,movedModel.bodyPose);
+  assert.equal(movedDiag.status,'clear'); assert.deepEqual(movedDiag.geometry,d.geometry);
+}
+// 確実な直線帯を貫く別部品は、外包が接続先に接触していても重複と診断する。
+const obstructedCatalog=structuredClone(catalog);
+obstructedCatalog.definitions.push({id:'TEST-OBSTACLE',root_body_id:'body',bodies:[{id:'body',collision_quality:'exact'}],joints:[],ports:[],features:[],geometry:[{id:'solid',body_id:'body',purpose:['collision'],shape:{type:'box',center_mm:[0,0,0],size_mm:[2,2,2]}}]});
+const obstructed=structuredClone(fixture);
+obstructed.components.push({id:'obstacle',definition_id:'TEST-OBSTACLE',position_mm:span.center,orientation:[[1,0,0],[0,1,0],[0,0,1]]});
+const obstructedModel=prepareEquipment(obstructedCatalog,obstructed,ids), obstruction=diagnoseEquipment(obstructed.connections,obstructedModel.components,obstructedModel.defs,obstructedModel.bodyPose);
+assert.equal(obstruction.status,'overlap');
+assert.ok(obstruction.geometry.pairs.some(p=>p.status==='overlap' && [p.a.componentId,p.b.componentId].includes('belt') && [p.a.componentId,p.b.componentId].includes('obstacle')));
+assert.equal(base.definitions.find(d=>d.id==='SHA-01').bodies[0].collision_quality,'approximate');
+assert.equal(catalog.definitions.find(d=>d.id==='SHA-01').bodies[0].collision_quality,'exact');
+assert.throws(()=>makeExampleSolidCatalog(base,{exact_definition_ids:['missing']}),/不正/);
+console.log('PASS ベルト外包・直線部の干渉、未接続・寸法欠落・位置ずれ、設備A/Bの定義形状診断');

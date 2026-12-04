@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {analyzeElectrical,createElectricalController} from './electrical-network.mjs';
+const input={sources:[{id:'p',voltage_v:24,max_current_a:10},{id:'independent',voltage_v:48,max_current_a:5}],devices:[{component_id:'motor',feature_id:'drive',voltage_v:24},{component_id:'feed',feature_id:'drive',voltage_v:24},{component_id:'other',feature_id:'drive',voltage_v:48}],links:[{source_id:'p',component_id:'motor',feature_id:'drive'},{source_id:'p',component_id:'feed',feature_id:'drive'},{source_id:'independent',component_id:'other',feature_id:'drive'}],demands:[{component_id:'motor',feature_id:'drive',power_w:180},{component_id:'feed',feature_id:'drive',power_w:60},{component_id:'other',feature_id:'drive',power_w:48}]};
+const clone=structuredClone;
+let x=analyzeElectrical(input); assert.equal(x.status,'ok'); assert.equal(x.networks[0].currentA,10); assert.equal(x.networks[0].maxPowerW,240);
+const over=clone(input); over.demands[1].power_w=72;
+const c=createElectricalController(); x=c.evaluate(over); assert.equal(x.networks[0].status,'overload'); assert.equal(x.networks[0].powered,false); assert.equal(x.networks[1].powered,true);
+x=c.evaluate(input); assert.equal(x.networks[0].powered,false); c.reset('p'); assert.equal(c.evaluate(input).networks[0].powered,true);
+const mismatch=clone(input); mismatch.devices[0].voltage_v=48; x=analyzeElectrical(mismatch); assert.equal(x.status,'unknown'); assert.equal(x.networks[0].currentA,null); assert.equal(x.issues[0].reason,'voltage_mismatch');
+const missing=clone(input); missing.links=missing.links.filter(l=>l.component_id!=='feed'); assert.equal(analyzeElectrical(missing).issues[0].reason,'unconnected');
+const demandMissing=clone(input); demandMissing.demands.pop(); assert.equal(analyzeElectrical(demandMissing).issues[0].reason,'demand_unknown');
+const multiple=clone(input); multiple.links.push({source_id:'independent',component_id:'motor',feature_id:'drive'}); assert.throws(()=>analyzeElectrical(multiple),/複数電源/);
+const bad=clone(input); bad.demands[0].power_w=-1; assert.throws(()=>analyzeElectrical(bad),/要求電力/);
+console.log('PASS 電源: 境界・過負荷ラッチ・復帰・系統分離・電圧不一致・未接続・複数電源');

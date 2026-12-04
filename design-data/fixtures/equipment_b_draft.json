@@ -1,0 +1,39 @@
+{
+  "schema_version":"0.1.0-draft", "catalog_version":"0.1.0-draft", "id":"equipment-b-draft", "name":"設備B：加工対象回転・送り（草案）",
+  "components":[
+    {"id":"frame","definition_id":"EX-FRAME-01","position_mm":[0,0,-50],"orientation":[[1,0,0],[0,-1,0],[0,0,-1]]},
+    {"id":"carriage","definition_id":"EX-CARRIAGE-01","position_mm":[0,0,-50],"orientation":[[1,0,0],[0,-1,0],[0,0,-1]]},
+    {"id":"guide","definition_id":"EX-GUIDE-01","position_mm":[150,0,-150],"orientation":[[1,0,0],[0,1,0],[0,0,1]]},
+    {"id":"actuator","definition_id":"EX-ACT-01","position_mm":[190,0,-150],"orientation":[[1,0,0],[0,1,0],[0,0,1]]},
+    {"id":"motor","definition_id":"EX-MOT-01","position_mm":[100,0,-150],"orientation":[[1,0,0],[0,-1,0],[0,0,-1]]},
+    {"id":"drive_pulley","definition_id":"EX-PUL-DRIVE-050","position_mm":[100,0,-150],"orientation":[[1,0,0],[0,-1,0],[0,0,-1]]},
+    {"id":"driven_pulley","definition_id":"EX-PUL-SPINDLE-100","position_mm":[0,0,-150],"orientation":[[1,0,0],[0,-1,0],[0,0,-1]]},
+    {"id":"shaft","definition_id":"SHA-01","position_mm":[0,0,-150],"orientation":[[1,0,0],[0,-1,0],[0,0,-1]]},
+    {"id":"bearing","definition_id":"EX-BRG-01","position_mm":[0,0,-190],"orientation":[[1,0,0],[0,-1,0],[0,0,-1]]},
+    {"id":"belt","definition_id":"EX-BELT-01","position_mm":[0,0,0],"orientation":[[1,0,0],[0,1,0],[0,0,1]]},
+    {"id":"chuck","definition_id":"CHK-01","position_mm":[0,0,-130],"orientation":[[1,0,0],[0,-1,0],[0,0,-1]]},
+    {"id":"workpiece","definition_id":"WRK-01","position_mm":[0,0,-90],"orientation":[[1,0,0],[0,1,0],[0,0,1]]},
+    {"id":"holder","definition_id":"EX-CLP-01","position_mm":[0,0,10],"orientation":[[1,0,0],[0,-1,0],[0,0,-1]]},
+    {"id":"drill","definition_id":"DRL-010","position_mm":[0,0,10],"orientation":[[1,0,0],[0,1,0],[0,0,1]]}
+  ],
+  "connections":[
+    {"id":"guide_base","a":{"component_id":"frame","port_id":"guide"},"b":{"component_id":"guide","port_id":"base_mount"}},
+    {"id":"actuator_base","a":{"component_id":"frame","port_id":"actuator"},"b":{"component_id":"actuator","port_id":"base_mount"}},
+    {"id":"guide_slide","a":{"component_id":"carriage","port_id":"guide"},"b":{"component_id":"guide","port_id":"slider_mount"}},
+    {"id":"actuator_slide","a":{"component_id":"carriage","port_id":"actuator"},"b":{"component_id":"actuator","port_id":"slider_mount"}},
+    {"id":"motor_mount","a":{"component_id":"carriage","port_id":"motor"},"b":{"component_id":"motor","port_id":"mount"}},
+    {"id":"bearing_mount","a":{"component_id":"carriage","port_id":"bearing"},"b":{"component_id":"bearing","port_id":"mount"}},
+    {"id":"drive_mount","a":{"component_id":"motor","port_id":"output"},"b":{"component_id":"drive_pulley","port_id":"shaft_end"}},
+    {"id":"shaft_mount","a":{"component_id":"driven_pulley","port_id":"shaft"},"b":{"component_id":"shaft","port_id":"end"}},
+    {"id":"bearing_shaft","a":{"component_id":"bearing","port_id":"bore"},"b":{"component_id":"shaft","port_id":"surface","attachment":{"offset_mm":40}}},
+    {"id":"belt_a","a":{"component_id":"belt","port_id":"end_a"},"b":{"component_id":"drive_pulley","port_id":"belt"}},
+    {"id":"belt_b","a":{"component_id":"belt","port_id":"end_b"},"b":{"component_id":"driven_pulley","port_id":"belt"}},
+    {"id":"chuck_mount","a":{"component_id":"driven_pulley","port_id":"chuck"},"b":{"component_id":"chuck","port_id":"drive"}},
+    {"id":"workpiece_grip","a":{"component_id":"chuck","port_id":"grip"},"b":{"component_id":"workpiece","port_id":"grip"}},
+    {"id":"holder_mount","a":{"component_id":"frame","port_id":"holder_a"},"b":{"component_id":"holder","port_id":"mount"}},
+    {"id":"tool_grip","a":{"component_id":"holder","port_id":"grip"},"b":{"component_id":"drill","port_id":"shank"}}
+  ],
+  "electrical":{"sources":[{"id":"supply","voltage_v":24,"max_current_a":100}],"links":[{"source_id":"supply","component_id":"motor","feature_id":"drive"},{"source_id":"supply","component_id":"actuator","feature_id":"drive"}]},
+  "machining":{"motor_component":"motor","motor_feature":"drive","actuator_component":"actuator","actuator_feature":"drive","tool_component":"drill","tool_feature":"cutting","workpiece_component":"workpiece","workpiece_feature":"workpiece","tool_material_id":"TOOL-REF"},
+  "draft_notes":{"contact_point_mm":[0,0,-40],"rotating_component":"workpiece","feed_direction_world":[0,0,1],"electrical":"ideal source; physical geometry not modeled"}
+}

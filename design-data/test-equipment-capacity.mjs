@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {prepareEquipment} from './equipment-model.mjs';
+import {evaluateEquipmentCapacity} from './equipment-capacity.mjs';
+import {runEquipmentTrial} from './equipment-trial.mjs';
+const read=p=>JSON.parse(readFileSync(new URL(p,import.meta.url),'utf8'));
+const catalog=read('./component_catalog.json'); catalog.definitions.push(...read('./equipment-example-catalog.json').definitions);
+const materials=read('./material_catalog.json'), tools=read('./tool-materials.json'), ids=new Set(materials.materials.map(m=>m.id));
+const parameters={targetRpm:600,feedMmRev:0.1,minDiameterMm:1,maxDiameterMm:30,diameterStepMm:1};
+const run=(fixture,c=catalog)=>evaluateEquipmentCapacity({model:prepareEquipment(c,fixture,ids),fixture,materialCatalog:materials,toolMaterialCatalog:tools,parameters});
+for(const [name,rotating] of [['equipment_a_draft','drill'],['equipment_b_draft','workpiece']]) {
+  const f=read(`./fixtures/${name}.json`), r=run(f);
+  assert.equal(r.status,'unknown'); assert.equal(r.prediction.status,'conditional'); assert.equal(r.prediction.maxDiameterMm,10); assert.equal(r.derived.speedRatio,0.5); assert.equal(r.derived.rotatingComponent,rotating);
+  const trial=runEquipmentTrial({model:prepareEquipment(catalog,f,ids),fixture:f,materialCatalog:materials,toolMaterialCatalog:tools,feedMmRev:0.1,targetDepthMm:20});
+  assert.equal(trial.status,'unknown'); assert.equal(trial.trial.state,'COMPLETED'); assert.ok(Math.abs(trial.trial.timeS-20)<1e-7);
+  const thirty=structuredClone(f); thirty.components.find(c=>c.id==='drill').definition_id='DRL-030';
+  const runTrial=(item,c=catalog)=>runEquipmentTrial({model:prepareEquipment(c,item,ids),fixture:item,materialCatalog:materials,toolMaterialCatalog:tools,feedMmRev:0.1,targetDepthMm:20});
+  assert.equal(runTrial(thirty).trial.state,'STALLED');
+  const larger=structuredClone(catalog); larger.definitions.find(d=>d.id==='EX-MOT-01').features.find(x=>x.id==='drive').stall_torque_nm=30;
+  const improved=runTrial(thirty,larger); assert.equal(improved.status,'unknown'); assert.equal(improved.trial.state,'COMPLETED'); assert.ok(Math.abs(improved.trial.timeS-40)<1e-7);
+  assert.ok(r.reasons.includes('dynamic_motion_and_collision_unverified'));
+  const missing=structuredClone(f); missing.electrical.links=missing.electrical.links.filter(l=>l.component_id!=='motor');
+  assert.equal(run(missing).prediction.status,'unknown');
+  const low=structuredClone(f); low.electrical.sources[0].max_current_a=1;
+  assert.ok(run(low).prediction.maxDiameterMm<r.prediction.maxDiameterMm);
+  const disconnected=structuredClone(f); disconnected.connections=disconnected.connections.filter(c=>c.id!=='belt_b');
+  assert.equal(run(disconnected).reasons[0],'drive_unverified');
+  assert.equal(runEquipmentTrial({model:prepareEquipment(catalog,disconnected,ids),fixture:disconnected,materialCatalog:materials,toolMaterialCatalog:tools,feedMmRev:0.1,targetDepthMm:20}).trial,null);
+  const wrongMaterial=structuredClone(f); wrongMaterial.machining.tool_material_id='missing';
+  assert.equal(run(wrongMaterial).reasons[0],'material_pair_unverified');
+}
+console.log('PASS 設備A/B: 接続から速度比・回転側と電源を導出し、条件付き最大径と未検証を分離');

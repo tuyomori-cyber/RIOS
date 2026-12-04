@@ -1,0 +1,142 @@
+{
+  "description": "設備A/B用の暫定取付構造。形状・接続位置は検証例であり製造図面や定格ではない。",
+  "definitions": [
+    {
+      "id": "EX-FRAME-01", "name": "設備例用固定フレーム", "root_body_id": "body",
+      "bodies": [{"id": "body", "collision_quality": "approximate"}], "joints": [],
+      "ports": [
+        {"id":"guide", "body_id":"body", "kind":"fixed", "interface":"mount", "position_mm":[150,20,100], "orientation_on_body":[[1,0,0],[0,1,0],[0,0,1]], "max_connections":1},
+        {"id":"actuator", "body_id":"body", "kind":"fixed", "interface":"mount", "position_mm":[190,20,100], "orientation_on_body":[[1,0,0],[0,1,0],[0,0,1]], "max_connections":1},
+        {"id":"holder_a", "body_id":"body", "kind":"fixed", "interface":"mount", "position_mm":[0,25,-60], "max_connections":1}
+      ],
+      "features": [{"id":"ground", "type":"ground", "body_id":"body"}],
+      "geometry": [
+        {"id":"column", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[220,50,100], "size_mm":[20,20,380]}},
+        {"id":"base", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[100,40,-100], "size_mm":[240,20,20]}},
+        {"id":"upper_arm", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[100,40,300], "size_mm":[240,20,20]}},
+        {"id":"guide_arm", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[185,50,100], "size_mm":[70,20,20]}},
+        {"id":"guide_standoff", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[150,35,100], "size_mm":[20,30,20]}},
+        {"id":"actuator_standoff", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[190,35,100], "size_mm":[20,30,20]}},
+        {"id":"holder_a_post", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[0,40,-80], "size_mm":[20,20,40]}},
+        {"id":"holder_a_standoff", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[0,32.5,-65], "size_mm":[20,15,10]}}
+      ]
+    },
+    {
+      "id":"EX-CARRIAGE-01", "name":"設備例用可動台", "root_body_id":"body",
+      "bodies":[{"id":"body", "collision_quality":"approximate"}], "joints":[],
+      "ports":[
+        {"id":"guide", "body_id":"body", "kind":"fixed", "interface":"mount", "position_mm":[150,-20,100], "orientation_on_body":[[1,0,0],[0,1,0],[0,0,1]], "max_connections":1},
+        {"id":"actuator", "body_id":"body", "kind":"fixed", "interface":"mount", "position_mm":[190,-20,100], "orientation_on_body":[[1,0,0],[0,1,0],[0,0,1]], "max_connections":1},
+        {"id":"motor", "body_id":"body", "kind":"fixed", "interface":"mount", "position_mm":[100,-22,70], "max_connections":1},
+        {"id":"bearing", "body_id":"body", "kind":"fixed", "interface":"mount", "position_mm":[0,-20,140], "max_connections":1}
+      ], "features":[],
+      "geometry":[
+        {"id":"rail", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[95,-50,140], "size_mm":[210,20,20]}},
+        {"id":"motor_post", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[100,-50,105], "size_mm":[20,20,70]}},
+        {"id":"motor_standoff", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[100,-36,70], "size_mm":[20,28,20]}},
+        {"id":"guide_link", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[150,-50,120], "size_mm":[20,20,40]}},
+        {"id":"guide_standoff", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[150,-35,100], "size_mm":[20,30,20]}},
+        {"id":"actuator_link", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[190,-50,120], "size_mm":[20,20,40]}},
+        {"id":"actuator_standoff", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[190,-35,100], "size_mm":[20,30,20]}},
+        {"id":"bearing_standoff", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[0,-35,140], "size_mm":[20,30,20]}}
+      ]
+    },
+    {
+      "id":"EX-PUL-DRIVE-050", "name":"設備例用駆動プーリー50", "root_body_id":"wheel",
+      "bodies":[{"id":"wheel","collision_quality":"approximate"}], "joints":[],
+      "ports":[
+        {"id":"shaft_end","body_id":"wheel","kind":"fixed","position_mm":[0,0,0],"interface":"shaft_end_20","max_connections":1},
+        {"id":"belt","body_id":"wheel","kind":"belt","position_mm":[0,0,-10],"axis":[0,0,1],"interface":"belt_wheel","max_connections":1}
+      ],
+      "features":[{"id":"pulley","type":"pulley","body_id":"wheel","port_id":"belt","diameter_mm":50}],
+      "geometry":[{"id":"wheel_collision","body_id":"wheel","purpose":["collision"],"shape":{"type":"cylinder","center_mm":[0,0,-10],"axis":[0,0,1],"length_mm":20,"inner_radius_mm":0,"outer_radius_mm":25}}]
+    },
+    {
+      "id":"EX-BELT-01", "name":"設備例用ベルト", "root_body_id":null,
+      "bodies":[], "joints":[],
+      "ports":[
+        {"id":"end_a","body_id":null,"kind":"belt","interface":"belt_end","max_connections":1},
+        {"id":"end_b","body_id":null,"kind":"belt","interface":"belt_end","max_connections":1}
+      ],
+      "features":[{"id":"belt","type":"open_belt","end_port_ids":["end_a","end_b"],"max_tension_difference_n":1000,"collision_width_mm":12,"collision_thickness_mm":3}],
+      "geometry":[]
+    },
+    {
+      "id":"EX-MOT-01", "name":"設備例用軸端延長モーター", "root_body_id":"housing",
+      "bodies":[{"id":"housing","collision_quality":"approximate"},{"id":"rotor","collision_quality":"approximate"}],
+      "joints":[{"id":"rotation","type":"revolute","parent_body_id":"housing","child_body_id":"rotor","frame_on_parent_mm":[0,0,0],"frame_on_child_mm":[0,0,0],"axis":[0,0,1]}],
+      "ports":[
+        {"id":"mount","body_id":"housing","kind":"fixed","position_mm":[0,-22,-30],"interface":"mount","max_connections":1},
+        {"id":"output","body_id":"rotor","kind":"fixed","position_mm":[0,0,0],"interface":"shaft_end_20","max_connections":1}
+      ],
+      "features":[{"id":"drive","type":"rotary_drive","joint_id":"rotation","no_load_speed_rpm":1500,"stall_torque_nm":10,"efficiency":0.9,"electrical_voltage_v":24}],
+      "geometry":[
+        {"id":"housing_collision","body_id":"housing","purpose":["collision"],"shape":{"type":"cylinder","center_mm":[0,0,-30],"axis":[0,0,1],"length_mm":20,"inner_radius_mm":12,"outer_radius_mm":22}},
+        {"id":"rotor_collision","body_id":"rotor","purpose":["collision"],"shape":{"type":"cylinder","center_mm":[0,0,10],"axis":[0,0,1],"length_mm":20,"inner_radius_mm":0,"outer_radius_mm":10}}
+      ]
+    },
+    {
+      "id":"EX-CLP-01", "name":"設備例用下側把持具", "root_body_id":"body",
+      "bodies":[{"id":"body","collision_quality":"approximate"}], "joints":[],
+      "ports":[
+        {"id":"mount","body_id":"body","kind":"fixed","position_mm":[0,25,0],"interface":"mount","max_connections":1},
+        {"id":"grip","body_id":"body","kind":"grip","position_mm":[0,0,0],"axis":[0,0,1],"interface":"cylindrical_grip","role":"holder","diameter_range_mm":[1,30],"grip_width_mm":10,"min_grip_length_mm":10,"max_connections":1}
+      ],
+      "features":[{"id":"capacity","type":"grip_capacity","port_id":"grip","max_torque_nm":60,"max_axial_force_n":5000}],
+      "geometry":[{"id":"clamp_collision","body_id":"body","purpose":["collision"],"shape":{"type":"cylinder","center_mm":[0,0,-5],"axis":[0,0,1],"length_mm":10,"inner_radius_mm":15,"outer_radius_mm":25}}]
+    },
+    {
+      "id":"EX-BRG-01", "name":"設備例用側面取付軸受", "root_body_id":"housing",
+      "bodies":[{"id":"housing","collision_quality":"approximate"},{"id":"inner","collision_quality":"approximate"}],
+      "joints":[{"id":"rotation","type":"revolute","parent_body_id":"housing","child_body_id":"inner","frame_on_parent_mm":[0,0,0],"frame_on_child_mm":[0,0,0],"axis":[0,0,1]}],
+      "ports":[
+        {"id":"mount","body_id":"housing","kind":"fixed","position_mm":[0,-20,0],"interface":"mount","max_connections":1},
+        {"id":"bore","body_id":"inner","kind":"fixed","position_mm":[0,0,0],"interface":"shaft_bore_20","axis":[0,0,1],"occupancy_width_mm":20,"max_connections":1}
+      ],
+      "features":[{"id":"capacity","type":"bearing","joint_id":"rotation","radial_load_n":5000,"axial_load_n":5000,"max_speed_rpm":3000}],
+      "geometry":[
+        {"id":"housing_collision","body_id":"housing","purpose":["collision"],"shape":{"type":"cylinder","center_mm":[0,0,0],"axis":[0,0,1],"length_mm":20,"inner_radius_mm":15,"outer_radius_mm":20}},
+        {"id":"inner_ring_collision","body_id":"inner","purpose":["collision"],"shape":{"type":"cylinder","center_mm":[0,0,0],"axis":[0,0,1],"length_mm":20,"inner_radius_mm":10,"outer_radius_mm":15}}
+      ]
+    },
+    {
+      "id":"EX-GUIDE-01", "name":"設備例用分離取付ガイド", "root_body_id":"base",
+      "bodies":[{"id":"base","collision_quality":"approximate"},{"id":"slider","collision_quality":"approximate"}],
+      "joints":[{"id":"slide","type":"prismatic","parent_body_id":"base","child_body_id":"slider","frame_on_parent_mm":[0,0,0],"frame_on_child_mm":[0,0,0],"axis":[0,0,1],"limits_mm":[0,100]}],
+      "ports":[
+        {"id":"base_mount","body_id":"base","kind":"fixed","position_mm":[0,-20,0],"orientation_on_body":[[1,0,0],[0,-1,0],[0,0,-1]],"interface":"mount","max_connections":1},
+        {"id":"slider_mount","body_id":"slider","kind":"fixed","position_mm":[0,20,0],"orientation_on_body":[[1,0,0],[0,-1,0],[0,0,-1]],"interface":"mount","max_connections":1}
+      ],
+      "features":[{"id":"capacity","type":"guide","joint_id":"slide","max_load_n":5000}],
+      "geometry":[
+        {"id":"base_collision","body_id":"base","purpose":["collision"],"shape":{"type":"box","center_mm":[0,-10,50],"size_mm":[20,20,120]}},
+        {"id":"slider_collision","body_id":"slider","purpose":["collision"],"shape":{"type":"box","center_mm":[0,10,0],"size_mm":[20,20,20]}}
+      ]
+    },
+    {
+      "id":"EX-ACT-01", "name":"設備例用分離取付アクチュエーター", "root_body_id":"base",
+      "bodies":[{"id":"base","collision_quality":"approximate"},{"id":"slider","collision_quality":"approximate"}],
+      "joints":[{"id":"slide","type":"prismatic","parent_body_id":"base","child_body_id":"slider","frame_on_parent_mm":[0,0,0],"frame_on_child_mm":[0,0,0],"axis":[0,0,1],"limits_mm":[0,100]}],
+      "ports":[
+        {"id":"base_mount","body_id":"base","kind":"fixed","position_mm":[0,-20,0],"orientation_on_body":[[1,0,0],[0,-1,0],[0,0,-1]],"interface":"mount","max_connections":1},
+        {"id":"slider_mount","body_id":"slider","kind":"fixed","position_mm":[0,20,0],"orientation_on_body":[[1,0,0],[0,-1,0],[0,0,-1]],"interface":"mount","max_connections":1}
+      ],
+      "features":[{"id":"drive","type":"linear_drive","joint_id":"slide","max_force_n":2000,"max_speed_mm_s":10,"efficiency":0.8,"electrical_voltage_v":24}],
+      "geometry":[
+        {"id":"base_collision","body_id":"base","purpose":["collision"],"shape":{"type":"box","center_mm":[0,-10,50],"size_mm":[20,20,120]}},
+        {"id":"slider_collision","body_id":"slider","purpose":["collision"],"shape":{"type":"box","center_mm":[0,10,0],"size_mm":[20,20,20]}}
+      ]
+    },
+    {
+      "id":"EX-PUL-SPINDLE-100", "name":"設備例用両端取付プーリー100", "root_body_id":"wheel",
+      "bodies":[{"id":"wheel", "collision_quality":"approximate"}], "joints":[],
+      "ports":[
+        {"id":"shaft", "body_id":"wheel", "kind":"fixed", "position_mm":[0,0,0], "interface":"shaft_end_20", "max_connections":1},
+        {"id":"chuck", "body_id":"wheel", "kind":"fixed", "position_mm":[0,0,-20], "interface":"shaft_end_20", "max_connections":1},
+        {"id":"belt", "body_id":"wheel", "kind":"belt", "position_mm":[0,0,-10], "axis":[0,0,1], "interface":"belt_wheel", "max_connections":1}
+      ],
+      "features":[{"id":"pulley", "type":"pulley", "body_id":"wheel", "port_id":"belt", "diameter_mm":100}],
+      "geometry":[{"id":"wheel_collision", "body_id":"wheel", "purpose":["collision"], "shape":{"type":"cylinder", "center_mm":[0,0,-10], "axis":[0,0,1], "length_mm":20, "inner_radius_mm":0, "outer_radius_mm":50}}]
+    }
+  ]
+}
