@@ -8,7 +8,7 @@ const dot = (a,b) => a.reduce((s,x,i) => s+x*b[i],0);
 const norm = a => Math.hypot(...a);
 const mat = (m,v) => m.map(row => dot(row,v));
 
-export function resolveCuttingContact({components,defs,bodyPose,tool,workpiece,point}) {
+export function resolveCuttingContact({components,defs,bodyPose,tool,workpiece,point,depthMm=0}) {
   const findFeature = (ref,type) => {
     const c = components.get(ref?.componentId), def = c && defs.get(c.definition_id);
     const feature = def?.features.find(f => f.id === ref.featureId && f.type === type);
@@ -26,7 +26,8 @@ export function resolveCuttingContact({components,defs,bodyPose,tool,workpiece,p
   const normal = mat(work.pose.orientation,surface.normal), direction = mat(drill.pose.orientation,drill.feature.cutting_direction);
   if (point !== undefined && (!vector(point) || norm(sub(point,tipPoint)) > EPS)) throw Error('加工点が接触条件を満たさない');
   const relative = sub(tipPoint,center), height = dot(relative,normal);
-  if (Math.abs(height)>EPS || norm(sub(relative,scale(normal,height))) > (surface.diameter_mm-drill.feature.diameter_mm)/2+EPS) throw Error('加工面の範囲外');
+  if (!Number.isFinite(depthMm) || depthMm<0 || depthMm>work.feature.thickness_mm+EPS) throw Error('加工深さ不正');
+  if (Math.abs(height+depthMm)>EPS || norm(sub(relative,scale(normal,height))) > (surface.diameter_mm-drill.feature.diameter_mm)/2+EPS) throw Error('加工面の範囲外');
   if (Math.abs(dot(normal,direction)+1)>EPS) throw Error('切削方向が不適合');
   return {drill,work,point:tipPoint,normal,direction};
 }

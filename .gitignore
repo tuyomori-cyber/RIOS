@@ -6,6 +6,7 @@
 /coverage/
 /dist/
 /build/
+/data/rios-records-v1/
 *.log
 
 # Editor and operating system files

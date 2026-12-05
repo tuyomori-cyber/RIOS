@@ -1,0 +1,12 @@
+const $=id=>document.getElementById(id);
+let trialId=null,timer=null,busy=false;
+async function request(path,body){const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),value=await response.json();if(!response.ok)throw Error(value.error);return value;}
+function stop(){if(timer!==null)clearInterval(timer);timer=null;}
+function show(data){const s=data.snapshot;$('state').textContent=`状態: ${s.state} / 理由: ${s.reason??'なし'} / 深さ: ${s.depthMm.toFixed(2)} mm`;$('details').textContent=JSON.stringify({timeS:s.timeS,requiredTorqueNm:s.requiredTorqueNm,requiredForceN:s.requiredForceN,collision:s.collision?.status,beltCapacity:s.beltCapacity,supportInterlock:s.supportInterlock,unverified:s.unverified},null,2);if(s.state!=='RUNNING')stop();}
+async function invoke(fn){if(busy)return;busy=true;try{$('error').textContent='';await fn();}catch(e){stop();$('error').textContent=e.message;}finally{busy=false;}}
+async function action(name){if(!trialId)throw Error('先に設備を準備してください');const data=await request(`/api/trials/${trialId}/actions`,{action:name});show(data);return data;}
+$('new').addEventListener('click',()=>invoke(async()=>{stop();const fixture=await request(`/api/examples/${$('equipment').value}`),revision=await request('/api/revisions',{fixture});const trial=await request('/api/trials',{revisionId:revision.revisionId,options:{feedMmRev:Number($('feed').value),targetDepthMm:Number($('depth').value)}});trialId=trial.trialId;$('revision').textContent=`設計リビジョン: ${revision.revisionId}`;show(trial);}));
+for(const button of document.querySelectorAll('[data-action]'))button.addEventListener('click',()=>invoke(()=>action(button.dataset.action)));
+$('run').addEventListener('click',()=>invoke(async()=>{if(!trialId)throw Error('先に設備を準備してください');let s=await request(`/api/trials/${trialId}`);if(s.snapshot.state!=='RUNNING')s=await action('start');stop();if(s.snapshot.state==='RUNNING')timer=setInterval(()=>invoke(()=>action('tick')),100);}));
+$('save').addEventListener('click',()=>invoke(async()=>{if(!trialId)throw Error('先に設備を準備してください');const saved=await request(`/api/trials/${trialId}/results`,{});$('result-id').value=saved.resultId;$('saved').textContent=JSON.stringify(saved,null,2);}));
+$('load').addEventListener('click',()=>invoke(async()=>{$('saved').textContent=JSON.stringify(await request(`/api/results/${encodeURIComponent($('result-id').value)}`),null,2);}));

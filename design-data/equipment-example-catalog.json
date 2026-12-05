@@ -83,7 +83,10 @@
         {"id":"grip","body_id":"body","kind":"grip","position_mm":[0,0,0],"axis":[0,0,1],"interface":"cylindrical_grip","role":"holder","diameter_range_mm":[1,30],"grip_width_mm":10,"min_grip_length_mm":10,"max_connections":1}
       ],
       "features":[{"id":"capacity","type":"grip_capacity","port_id":"grip","max_torque_nm":60,"max_axial_force_n":5000}],
-      "geometry":[{"id":"clamp_collision","body_id":"body","purpose":["collision"],"shape":{"type":"cylinder","center_mm":[0,0,-5],"axis":[0,0,1],"length_mm":10,"inner_radius_mm":15,"outer_radius_mm":25}}]
+      "geometry":[
+        {"id":"clamp_collision","body_id":"body","purpose":["collision"],"shape":{"type":"cylinder","center_mm":[0,0,-5],"axis":[0,0,1],"length_mm":10,"inner_radius_mm":15,"outer_radius_mm":25}},
+        {"id":"mount_pad","body_id":"body","purpose":["collision"],"shape":{"type":"box","center_mm":[0,22.5,-5],"size_mm":[20,5,10]}}
+      ]
     },
     {
       "id":"EX-BRG-01", "name":"設備例用側面取付軸受", "root_body_id":"housing",

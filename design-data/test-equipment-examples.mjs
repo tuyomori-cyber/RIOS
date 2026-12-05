@@ -48,6 +48,15 @@ for (const name of ['equipment_a_draft','equipment_b_draft']) {
   for(const p of candidates) console.log(`  候補: ${p.a.componentId}/${p.a.bodyId} / ${p.b.componentId}/${p.b.bodyId}`);
   // 構造材は分離した飾りではなく、各形状が1つの接触グラフとしてつながる。
   const geometry=collectWorldCollisionGeometry(model.components,model.defs,model.bodyPose).bodies;
+  const frameShapes=geometry.find(b=>b.componentId==='frame' && b.bodyId==='body').shapes;
+  const holderShapes=geometry.find(b=>b.componentId==='holder' && b.bodyId==='body').shapes;
+  const mountingFace=frameShapes.find(s=>s.geometryId==='holder_a_standoff'),pad=holderShapes.find(s=>s.geometryId==='mount_pad');
+  assert.equal(classifyGeometryPair(mountingFace,pad),'contact');
+  assert.deepEqual(pad.half,[10,2.5,5]);assert.deepEqual(mountingFace.half,[10,7.5,5]);
+  const design=fixture.draft_notes.holder_mount_design,capacity=fixture.connections.find(c=>c.id==='holder_mount').load_capacity;
+  assert.equal(design.method,'ideal_bonded_face');assert.deepEqual(design.face_mm,[20,10]);
+  assert.equal(capacity.axial_force_n,design.face_mm[0]*design.face_mm[1]*design.game_shear_limit_n_per_mm2);
+  assert.equal(capacity.axial_torque_nm,design.game_axial_torque_limit_nm);
   for(const id of ['frame','carriage']) {
     const shapes=geometry.find(b=>b.componentId===id && b.bodyId==='body').shapes, seen=new Set([0]), todo=[0];
     while(todo.length) { const i=todo.pop(); for(let j=0;j<shapes.length;j++) if(!seen.has(j) && classifyGeometryPair(shapes[i],shapes[j])!=='separated') { seen.add(j); todo.push(j); } }

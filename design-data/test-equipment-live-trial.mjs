@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {prepareEquipment} from './equipment-model.mjs';
+import {createEquipmentLiveTrial} from './equipment-live-trial.mjs';
+import {makeExampleSolidCatalog} from './equipment-solid-profile.mjs';
+const read=p=>JSON.parse(readFileSync(new URL(p,import.meta.url),'utf8'));
+const base=read('./component_catalog.json');base.definitions.push(...read('./equipment-example-catalog.json').definitions);const catalog=makeExampleSolidCatalog(base,read('./equipment-solid-profile.json'));
+const materialCatalog=read('./material_catalog.json'),toolMaterialCatalog=read('./tool-materials.json'),ids=new Set(materialCatalog.materials.map(m=>m.id));
+const create=(fixture,c=catalog,options={})=>createEquipmentLiveTrial({model:prepareEquipment(c,fixture,ids),fixture,materialCatalog,toolMaterialCatalog,...options});
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
+for(const name of ['equipment_a_draft','equipment_b_draft']){
+ const f=read(`./fixtures/${name}.json`),s=create(f);
+ assert.equal(s.snapshot().state,'IDLE');assert.equal(s.snapshot().cutting.phase,'initial_contact');s.step();near(s.snapshot().depthMm,.1);assert.equal(s.snapshot().state,'PAUSED');assert.equal(s.snapshot().cutting.phase,'cutting');assert.equal(s.snapshot().motorRpm,0);assert.equal(s.snapshot().collisionUnverified,false);
+ s.start();for(let i=0;i<9;i++)s.tick();s.pause();near(s.snapshot().depthMm,1);near(s.snapshot().positionMm,1);const paused=s.snapshot();assert.throws(()=>s.tick());near(s.snapshot().depthMm,paused.depthMm);
+ s.start();s.stop();assert.equal(s.snapshot().state,'IDLE');near(s.snapshot().depthMm,1);s.start();while(s.snapshot().state==='RUNNING')s.tick();near(s.snapshot().depthMm,20);near(s.snapshot().timeS,20);assert.equal(s.snapshot().state,'COMPLETED');assert.equal(s.snapshot().cutting.phase,'target_reached');assert.throws(()=>s.start());s.reset();near(s.snapshot().depthMm,0);assert.equal(s.snapshot().collisionUnverified,false);
+ const large=structuredClone(f);large.components.find(c=>c.id==='drill').definition_id='DRL-030';const stalled=create(large);stalled.start();stalled.tick();assert.equal(stalled.snapshot().reason,'TORQUE_INSUFFICIENT');assert.equal(stalled.snapshot().state,'STALLED');near(stalled.snapshot().depthMm,0);
+ for(let i=0;i<100;i++)assert.throws(()=>stalled.tick());assert.equal(stalled.snapshot().state,'STALLED');near(stalled.snapshot().depthMm,0);
+ const stronger=structuredClone(catalog);stronger.definitions.find(d=>d.id==='EX-MOT-01').features.find(x=>x.id==='drive').stall_torque_nm=30;const improved=create(large,stronger);improved.start();while(improved.snapshot().state==='RUNNING')improved.tick();assert.equal(improved.snapshot().state,'COMPLETED');near(improved.snapshot().timeS,40);
+ const weakFeed=structuredClone(catalog);weakFeed.definitions.find(d=>d.id==='EX-ACT-01').features.find(x=>x.id==='drive').max_force_n=100;const feedStop=create(f,weakFeed);feedStop.start();feedStop.tick();assert.equal(feedStop.snapshot().reason,'FEED_FORCE_INSUFFICIENT');
+ const low=structuredClone(f);low.electrical.sources[0].max_current_a=1;const power=create(low);power.start();power.tick();assert.equal(power.snapshot().reason,'POWER_CAPACITY_EXCEEDED');assert.equal(power.snapshot().electrical.networks[0].tripped,true);assert.throws(()=>power.start());power.resetFault();assert.equal(power.snapshot().state,'IDLE');power.start();power.tick();assert.equal(power.snapshot().state,'FAULT');
+ const depth=create(f,catalog,{targetDepthMm:60});depth.start();while(depth.snapshot().state==='RUNNING')depth.tick();assert.equal(depth.snapshot().reason,'WORKPIECE_THICKNESS_LIMIT');near(depth.snapshot().depthMm,50);
+ const fractional=create(f,catalog,{targetDepthMm:.05});fractional.start();fractional.tick();assert.equal(fractional.snapshot().state,'COMPLETED');near(fractional.snapshot().timeS,.05);near(fractional.snapshot().positionMm,.05);assert.ok(fractional.snapshot().energyJ>0);
+ const alternate=create(f,catalog,{tickSeconds:.25,targetDepthMm:1});alternate.start();while(alternate.snapshot().state==='RUNNING')alternate.tick();near(alternate.snapshot().timeS,1);near(alternate.snapshot().depthMm,1);assert.equal(alternate.snapshot().state,'COMPLETED');
+ const short=structuredClone(catalog);for(const id of ['EX-ACT-01','EX-GUIDE-01'])short.definitions.find(d=>d.id===id).joints.find(j=>j.type==='prismatic').limits_mm[1]=5;
+ const stroke=create(f,short);stroke.start();while(stroke.snapshot().state==='RUNNING')stroke.tick();assert.equal(stroke.snapshot().reason,'STROKE_LIMIT');near(stroke.snapshot().depthMm,5);assert.throws(()=>stroke.start());assert.throws(()=>stroke.stop());stroke.reset();assert.equal(stroke.snapshot().state,'IDLE');
+ const disconnected=structuredClone(f);disconnected.electrical.links=disconnected.electrical.links.filter(l=>l.component_id!=='motor');const missing=create(disconnected);missing.start();assert.equal(missing.snapshot().state,'FAULT');assert.equal(missing.snapshot().reason,'unconnected');
+ const belt=structuredClone(f);belt.connections=belt.connections.filter(c=>c.id!=='belt_b');assert.throws(()=>create(belt),/drive_unverified/);
+ const incompatible=structuredClone(f);incompatible.machining.tool_material_id='missing';assert.throws(()=>create(incompatible),/material_pair_unverified/);
+ const rotate=[[0,0,1],[0,1,0],[-1,0,0]],mat=(m,v)=>m.map(row=>row.reduce((sum,x,i)=>sum+x*v[i],0)),mul=(a,b)=>a.map(row=>b[0].map((_,i)=>row.reduce((sum,x,j)=>sum+x*b[j][i],0)));
+ const moved=structuredClone(f);for(const c of moved.components){c.position_mm=mat(rotate,c.position_mm).map((x,i)=>x+[30,40,50][i]);c.orientation=mul(rotate,c.orientation);}const transformed=create(moved);transformed.step();near(transformed.snapshot().depthMm,.1);near(transformed.snapshot().positionMm,.1);
+ console.log(`PASS ${name}: 逐次運転、姿勢、停止・再開、電源、深さ限界`);
+}

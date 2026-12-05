@@ -30,10 +30,10 @@
     {"id":"belt_b","a":{"component_id":"belt","port_id":"end_b"},"b":{"component_id":"driven_pulley","port_id":"belt"}},
     {"id":"chuck_mount","a":{"component_id":"driven_pulley","port_id":"chuck"},"b":{"component_id":"chuck","port_id":"drive"}},
     {"id":"workpiece_grip","a":{"component_id":"chuck","port_id":"grip"},"b":{"component_id":"workpiece","port_id":"grip"}},
-    {"id":"holder_mount","a":{"component_id":"frame","port_id":"holder_a"},"b":{"component_id":"holder","port_id":"mount"}},
+    {"id":"holder_mount","a":{"component_id":"frame","port_id":"holder_a"},"b":{"component_id":"holder","port_id":"mount"},"load_capacity":{"axis_on_a":[0,0,1],"axial_force_n":2000,"axial_torque_nm":30}},
     {"id":"tool_grip","a":{"component_id":"holder","port_id":"grip"},"b":{"component_id":"drill","port_id":"shank"}}
   ],
   "electrical":{"sources":[{"id":"supply","voltage_v":24,"max_current_a":100}],"links":[{"source_id":"supply","component_id":"motor","feature_id":"drive"},{"source_id":"supply","component_id":"actuator","feature_id":"drive"}]},
   "machining":{"motor_component":"motor","motor_feature":"drive","actuator_component":"actuator","actuator_feature":"drive","tool_component":"drill","tool_feature":"cutting","workpiece_component":"workpiece","workpiece_feature":"workpiece","tool_material_id":"TOOL-REF"},
-  "draft_notes":{"contact_point_mm":[0,0,-40],"rotating_component":"workpiece","feed_direction_world":[0,0,1],"electrical":"ideal source; physical geometry not modeled"}
+  "draft_notes":{"contact_point_mm":[0,0,-40],"rotating_component":"workpiece","feed_direction_world":[0,0,1],"electrical":"ideal source; physical geometry not modeled","holder_mount_design":{"method":"ideal_bonded_face","face_mm":[20,10],"game_shear_limit_n_per_mm2":10,"game_axial_torque_limit_nm":30,"basis":"game design assumptions; no fastener or physical material modeled"}}
 }

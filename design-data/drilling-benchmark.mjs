@@ -12,15 +12,19 @@ export function createDrillingBenchmark(p) {
     state='RUNNING'; reason=null; return snapshot();
   }
   function pause() { if (state!=='RUNNING') throw Error('一時停止できない状態'); state='IDLE'; return snapshot(); }
-  function tick(dt) {
-    if (state!=='RUNNING' || !Number.isFinite(dt) || dt<=0) throw Error('tick不正');
+  function inspect() {
     const torque=params.torqueCoefficient*params.diameterMm**2*params.feedMmRev;
     const force=params.forceCoefficient*params.diameterMm*params.feedMmRev;
     const ratio=params.driveDiameterMm/params.drivenDiameterMm;
     const motorTorque=torque*ratio;
     const motorRpm=params.noLoadRpm*Math.max(0,1-motorTorque/params.stallTorqueNm);
     const toolRpm=motorRpm*ratio, speed=toolRpm*params.feedMmRev/60;
-    const requestedPower=motorTorque*2*Math.PI*motorRpm/60/params.motorEfficiency + force*speed/1000/params.actuatorEfficiency;
+    const motorPowerW=motorTorque*2*Math.PI*motorRpm/60/params.motorEfficiency, feedPowerW=force*speed/1000/params.actuatorEfficiency;
+    return {torque,force,motorTorque,motorRpm,toolRpm,speed,motorPowerW,feedPowerW,requestedPower:motorPowerW+feedPowerW};
+  }
+  function tick(dt) {
+    if (state!=='RUNNING' || !Number.isFinite(dt) || dt<=0) throw Error('tick不正');
+    const {torque,force,motorTorque,motorRpm,toolRpm,speed,requestedPower}=inspect();
     // 供給超過は停止後のゼロ消費ではなく、停止前に要求される動作点で判定する。
     if (requestedPower>params.powerCapacityW) { state='FAULT'; reason='POWER_CAPACITY_EXCEEDED'; }
     else if (motorTorque>=params.stallTorqueNm) { state='STALLED'; reason='TORQUE_INSUFFICIENT'; }
@@ -33,5 +37,5 @@ export function createDrillingBenchmark(p) {
     }
     return {...snapshot(),requiredTorqueNm:torque,requiredForceN:force,motorRpm:state==='STALLED'||state==='FAULT'?0:motorRpm,toolRpm:state==='STALLED'||state==='FAULT'?0:toolRpm,requestedPowerW:requestedPower};
   }
-  return {snapshot,start,pause,reset,tick};
+  return {snapshot,start,pause,reset,tick,inspect};
 }

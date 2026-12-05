@@ -6,9 +6,9 @@ const scale = (a,k) => a.map(x => x*k);
 const norm = a => Math.hypot(...a);
 
 // 初期姿勢・定義・接続を事前検証した設備に、工具に作用する荷重を明示する。
-export function assessCuttingLoads({fixture,components,defs,bodyPose,tool,workpiece,point,forceOnTool,torqueOnTool,activeDrives=[]}) {
+export function assessCuttingLoads({fixture,components,defs,bodyPose,tool,workpiece,point,forceOnTool,torqueOnTool,activeDrives=[],depthMm=0}) {
   if (![point,forceOnTool,torqueOnTool].every(vector)) throw Error('加工点または荷重ベクトル不正');
-  const {drill,work} = resolveCuttingContact({components,defs,bodyPose,tool,workpiece,point});
+  const {drill,work} = resolveCuttingContact({components,defs,bodyPose,tool,workpiece,point,depthMm});
   const evaluate = (kind,load,side) => {
     const demand = norm(load);
     if (!Number.isFinite(demand)) throw Error('荷重の大きさ不正');

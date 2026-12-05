@@ -1,0 +1,10 @@
+import {readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {createEquipmentApi,createEquipmentHttpServer} from './equipment-api.mjs';
+import {makeExampleSolidCatalog} from './equipment-solid-profile.mjs';
+const dir=process.argv[2];if(!dir)throw Error('保存先ディレクトリを引数に指定してください');
+const read=async path=>JSON.parse(await readFile(new URL(path,import.meta.url),'utf8'));
+const base=await read('./component_catalog.json');base.definitions.push(...(await read('./equipment-example-catalog.json')).definitions);
+const catalog=makeExampleSolidCatalog(base,await read('./equipment-solid-profile.json'));
+const api=await createEquipmentApi({storageDir:resolve(dir),catalog,materialCatalog:await read('./material_catalog.json'),toolMaterialCatalog:await read('./tool-materials.json'),examples:{a:await read('./fixtures/equipment_a_draft.json'),b:await read('./fixtures/equipment_b_draft.json')}});
+const server=createEquipmentHttpServer(api);server.listen(0,'127.0.0.1',()=>console.log(`RIOS: http://127.0.0.1:${server.address().port}/`));
