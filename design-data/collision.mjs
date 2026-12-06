@@ -104,7 +104,7 @@ export function collectWorldCollisionGeometry(components, defs, bodyPose) {
       bodies.push(record);
       const geometries = def.geometry.filter(g => g.body_id === body.id && g.purpose?.includes('collision'));
       for (const g of geometries) {
-        const s = g.shape, label = `${c.id}/${body.id}/${g.id}`;
+        const s = g.adjustable_grip_port_id === undefined ? g.shape : {...g.shape,inner_radius_mm:c.grip_openings_mm[g.adjustable_grip_port_id]/2}, label = `${c.id}/${body.id}/${g.id}`;
         if (!s || !vec(s.center_mm)) throw new Error(`${label}: 干渉形状の中心不正`);
         const pose = bodyPose(c, body.id), center = add(pose.position,mat(pose.orientation,s.center_mm));
         const ref = {label, componentId:c.id, bodyId:body.id, geometryId:g.id};

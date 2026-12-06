@@ -80,6 +80,8 @@ export function validateConnections(connections, components, defs, bodyPose) {
         const holder = a.p.role === 'holder' ? a.p : b.p, held = a.p.role === 'held' ? a.p : b.p;
         if (held.diameter_mm < holder.diameter_range_mm[0] || held.diameter_mm > holder.diameter_range_mm[1]) fail(`${conn.id}: 把持径の範囲外`);
         if (Math.min(holder.grip_width_mm,held.grip_length_mm) < holder.min_grip_length_mm) fail(`${conn.id}: 把持長不足`);
+        const holderEndpoint=a.p.role==='holder'?a:b, opening=holderEndpoint.c.grip_openings_mm?.[holder.id];
+        if (opening!==undefined && !close(opening,held.diameter_mm)) fail(`${conn.id}: 把持開口径と対象径が不一致`);
       }
       const segment = a.p.attachment ? [a,conn.a,b] : b.p.attachment ? [b,conn.b,a] : null;
       if (segment) {

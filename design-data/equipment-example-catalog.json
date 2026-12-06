@@ -7,7 +7,7 @@
       "ports": [
         {"id":"guide", "body_id":"body", "kind":"fixed", "interface":"mount", "position_mm":[150,20,100], "orientation_on_body":[[1,0,0],[0,1,0],[0,0,1]], "max_connections":1},
         {"id":"actuator", "body_id":"body", "kind":"fixed", "interface":"mount", "position_mm":[190,20,100], "orientation_on_body":[[1,0,0],[0,1,0],[0,0,1]], "max_connections":1},
-        {"id":"holder_a", "body_id":"body", "kind":"fixed", "interface":"mount", "position_mm":[0,25,-60], "max_connections":1}
+        {"id":"holder_a", "body_id":"body", "kind":"fixed", "interface":"mount", "position_mm":[0,35,-60], "max_connections":1}
       ],
       "features": [{"id":"ground", "type":"ground", "body_id":"body"}],
       "geometry": [
@@ -17,8 +17,8 @@
         {"id":"guide_arm", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[185,50,100], "size_mm":[70,20,20]}},
         {"id":"guide_standoff", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[150,35,100], "size_mm":[20,30,20]}},
         {"id":"actuator_standoff", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[190,35,100], "size_mm":[20,30,20]}},
-        {"id":"holder_a_post", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[0,40,-80], "size_mm":[20,20,40]}},
-        {"id":"holder_a_standoff", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[0,32.5,-65], "size_mm":[20,15,10]}}
+        {"id":"holder_a_post", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[0,50,-80], "size_mm":[20,20,40]}},
+        {"id":"holder_a_standoff", "body_id":"body", "purpose":["collision"], "shape":{"type":"box", "center_mm":[0,42.5,-65], "size_mm":[20,15,10]}}
       ]
     },
     {
@@ -79,13 +79,13 @@
       "id":"EX-CLP-01", "name":"設備例用下側把持具", "root_body_id":"body",
       "bodies":[{"id":"body","collision_quality":"approximate"}], "joints":[],
       "ports":[
-        {"id":"mount","body_id":"body","kind":"fixed","position_mm":[0,25,0],"interface":"mount","max_connections":1},
+        {"id":"mount","body_id":"body","kind":"fixed","position_mm":[0,35,0],"interface":"mount","max_connections":1},
         {"id":"grip","body_id":"body","kind":"grip","position_mm":[0,0,0],"axis":[0,0,1],"interface":"cylindrical_grip","role":"holder","diameter_range_mm":[1,30],"grip_width_mm":10,"min_grip_length_mm":10,"max_connections":1}
       ],
       "features":[{"id":"capacity","type":"grip_capacity","port_id":"grip","max_torque_nm":60,"max_axial_force_n":5000}],
       "geometry":[
-        {"id":"clamp_collision","body_id":"body","purpose":["collision"],"shape":{"type":"cylinder","center_mm":[0,0,-5],"axis":[0,0,1],"length_mm":10,"inner_radius_mm":15,"outer_radius_mm":25}},
-        {"id":"mount_pad","body_id":"body","purpose":["collision"],"shape":{"type":"box","center_mm":[0,22.5,-5],"size_mm":[20,5,10]}}
+        {"id":"clamp_collision","body_id":"body","purpose":["collision"],"adjustable_grip_port_id":"grip","shape":{"type":"cylinder","center_mm":[0,0,-5],"axis":[0,0,1],"length_mm":10,"inner_radius_mm":10,"outer_radius_mm":35}},
+        {"id":"mount_pad","body_id":"body","purpose":["collision"],"shape":{"type":"box","center_mm":[0,32.5,-5],"size_mm":[20,5,10]}}
       ]
     },
     {

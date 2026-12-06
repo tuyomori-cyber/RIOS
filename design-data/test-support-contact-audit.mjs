@@ -12,8 +12,8 @@ for(const id of ['a','b']){
   const audit=(c=exact,f=fixture)=>auditSupportContacts({model:prepareEquipment(c,f,ids),fixture:f,kind:'force',side,demand:500});
   const result=audit();assert.equal(result.status,'unknown');assert.ok(result.contacts.some(x=>includes(x,'frame','holder')&&x.category==='modeled_connection'));
   assert.ok(result.contacts.some(x=>includes(x,'drill','workpiece')&&x.category==='cutting_contact'));
-  if(id==='a')assert.ok(result.contacts.some(x=>includes(x,'frame','workpiece')&&x.category==='unmodeled_contact'));
-  else assert.ok(result.unconfirmedConnections.some(x=>includes(x,'holder','drill')&&x.edgeIds.some(e=>e.includes('tool_grip'))));
+  if(id==='a')assert.ok(!result.contacts.some(x=>includes(x,'frame','workpiece')), '設備Aのフレームと加工対象は保持具外周より外側に離隔する');
+  else assert.ok(result.contacts.some(x=>includes(x,'holder','drill')&&x.category==='modeled_connection'&&x.edgeIds.some(e=>e.includes('tool_grip'))));
   assert.ok(audit(base).uncertain.length>0);
   const broken=structuredClone(fixture);broken.connections=broken.connections.filter(c=>c.id!==(id==='a'?'workpiece_grip':'tool_grip'));assert.equal(audit(exact,broken).reason,'single_path_not_available');
   const rotate=[[0,0,1],[0,1,0],[-1,0,0]],mat=(m,v)=>m.map(row=>row.reduce((s,x,i)=>s+x*v[i],0)),mul=(a,b)=>a.map(row=>b[0].map((_,i)=>row.reduce((s,x,j)=>s+x*b[j][i],0)));

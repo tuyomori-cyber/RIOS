@@ -145,6 +145,8 @@
 
 `support-contact-audit.mjs` は初期姿勢で支持経路に接する定義形状と直接の接続辺を照合し、未モデル化の接触候補・形状で接触を確認できない接続・概略形状を報告する。[支持・反力契約](./equipment-support-contract.md)にA/Bの結果と限界を記載する。保存済み設計リビジョンについて `GET /api/revisions/:id/support-contacts?kind=force&side=workpiece&demand=500` でも取得できる。`kind` は `force` / `torque`、`side` は `tool` / `workpiece`、`demand` は正の有限値で、それぞれNまたはN·m。
 
+設備例の保持具には `adjustable_grip_port_id` を持つ円環状の理想把持面を定義し、インスタンスの `grip_openings_mm` に開口直径を指定する。接続時は対象ポートの軸径と一致させる。指定は自動追従や開閉動作ではなく、設備変更として明示する。静的・送り区間の幾何診断には同じ開口を適用するが、爪、摩擦、保持力は表さない。`node design-data/test-adjustable-grip.mjs` で検査する。詳細は[支持・反力契約](./equipment-support-contract.md)。
+
 # 試運転API・保存の試作
 
 `node design-data/run-equipment-api.mjs <保存先ディレクトリ>` でIPv4ループバックの空きポートに起動し、表示されるURLに簡易画面を提供する。保存先には `rios-records-v1` が作られる。設計リビジョンには設備とカタログの内容を記録し、内容ハッシュをIDとする。結果はリビジョンID、運転条件、保存時の状態を別の不変記録として保存する。読み込み時はハッシュを検査し、同じ記録は上書きしない。実行中のセッションはメモリ上にあり、結果からの途中再開はできない。

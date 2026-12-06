@@ -1,6 +1,6 @@
 # RIOS MVP 次回作業ToDo
 
-最終更新：2026-12-05
+最終更新：2026-12-06
 
 ## 現在地
 
@@ -32,15 +32,15 @@
 ## 次回の開始手順
 
 1. 上記資料と `git status --short` を確認する。既存の未コミット変更はそのまま保持し、リセットしない。
-2. プロジェクトルートで `node design-data/validate-fixtures.mjs` を実行し、続けて `for f in design-data/test-{model,equipment,connections,geometry,network,parallel-joints,drive-network,capacity-contracts,drilling-benchmark,equipment-examples,belt-geometry,electrical-network,machining-capacity,equipment-capacity,equipment-motion,machining-sweep,equipment-live-trial,equipment-support,support-contact-audit}.mjs; do node "$f" || break; done`、`node design-data/diagnose-equipment-solids.mjs`、`node prototype/test-viewer.mjs` で確認する。`node design-data/test-equipment-api.mjs` はループバック待受が許可される環境で実行する。Node.js標準機能のみを使用する。
+2. プロジェクトルートで `node design-data/validate-fixtures.mjs` を実行し、続けて `for f in design-data/test-{model,equipment,connections,geometry,network,parallel-joints,drive-network,capacity-contracts,drilling-benchmark,equipment-examples,belt-geometry,electrical-network,machining-capacity,equipment-capacity,equipment-motion,machining-sweep,equipment-live-trial,equipment-support,support-contact-audit,adjustable-grip}.mjs; do node "$f" || break; done`、`node design-data/diagnose-equipment-solids.mjs`、`node prototype/test-viewer.mjs` で確認する。`test-equipment-live-trial.mjs` は多数のtickで幾何を再計算するため数分かかることがある。`node design-data/test-equipment-api.mjs` はループバック待受が許可される環境で実行する。Node.js標準機能のみを使用する。
 3. 以下の優先タスクから着手する。各形式の変更時は既存fixtureと異常系を更新し、前提・未対応範囲を `design-data/README.md` に記載する。
 
 ## 優先タスク
 
 ### 次に着手する作業（2026-12-05）
 
-1. [ ] **設備Aの加工対象とフレームの接触**：定義体積の接触箇所・法線・送り区間を調べ、支持面として反力グラフに表すか、意図しない接触として離隔するかをゲーム内の構造として決める。採用した形状・支持方向・仮定格の根拠と異常系を記録し、静的・区間干渉を再検証する。
-2. [ ] **設備Bの工具把持**：抽象把持ポートと定義体積の離隔を解消できる径に応じた爪・接触の契約を検討し、工具径10 mm・30 mm、着脱、接触と干渉を同じモデルで検証する。実際の摩擦や保持力を根拠なく推定しない。
+1. [x] **設備Aの加工対象とフレームの接触**：フレーム接触は支持面に採用せず、保持具外周を半径35 mm、フレーム取付面を半径30 mmの加工対象より5 mm以上外側へ移して離隔した。取付面の20×10 mm・仮定格は維持し、接触監査でフレーム—加工対象の候補がないこと、静的診断・0〜20 mmの加工掃引・支持診断を再検証した。実機の取付強度、連続運動、安全性は未検証。
+2. [ ] **設備Bの工具把持**：円環状の理想把持面に明示的な開口径を追加し、10 mm刃（軸径10 mm）と30 mm刃（軸径20 mm）の接触、開口不一致、接続解除、干渉、0〜20 mm掃引を検査した。開口は交換時に手動で変更する。個々の爪・開閉動作・実際の摩擦と保持力は未定義であり、爪構造の必要性と支持経路の完備を引き続き検討する。
 3. [ ] **支持経路の完備と停止**：A/Bの加工点両側について、接続以外の接触、区間全体の姿勢、荷重方向、定格・偏心と複数経路を評価する。根拠を満たす側・方向のみ完備宣言し、断絶・定格超過と復帰を試運転で検査する。それ以外は `unknown` とする。
 4. [ ] **設備成立と受入**：支持・動力・電源の物理配置・配線・動的干渉をA/Bに必要な範囲で統合し、10 mm／30 mm、減速・モーター変更、接続解除、全体変換、設計変更後の深さ保持再開を含む受入を拡充する。限定試運転の `COMPLETED` を設備成立と区別する。
 5. [ ] **保存・画面・E2E**：保存した設計と結果の整合性・互換性を維持し、既存の描画ビューアとAPIを統合してE2E-01〜18の未対応項目を実行可能にする。開始／再開と連続実行の操作が分かりにくい点は画面統合時に見直す。ローカルの `data/rios-records-v1/` は利用者の生成データとして保持し、Git管理から除外する。

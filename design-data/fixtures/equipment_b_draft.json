@@ -13,7 +13,7 @@
     {"id":"belt","definition_id":"EX-BELT-01","position_mm":[0,0,0],"orientation":[[1,0,0],[0,1,0],[0,0,1]]},
     {"id":"chuck","definition_id":"CHK-01","position_mm":[0,0,-130],"orientation":[[1,0,0],[0,-1,0],[0,0,-1]]},
     {"id":"workpiece","definition_id":"WRK-01","position_mm":[0,0,-90],"orientation":[[1,0,0],[0,1,0],[0,0,1]]},
-    {"id":"holder","definition_id":"EX-CLP-01","position_mm":[0,0,10],"orientation":[[1,0,0],[0,-1,0],[0,0,-1]]},
+    {"id":"holder","definition_id":"EX-CLP-01","grip_openings_mm":{"grip":10},"position_mm":[0,0,10],"orientation":[[1,0,0],[0,-1,0],[0,0,-1]]},
     {"id":"drill","definition_id":"DRL-010","position_mm":[0,0,10],"orientation":[[1,0,0],[0,1,0],[0,0,1]]}
   ],
   "connections":[

@@ -13,7 +13,7 @@ for(const [name,rotating] of [['equipment_a_draft','drill'],['equipment_b_draft'
   assert.equal(r.status,'unknown'); assert.equal(r.prediction.status,'conditional'); assert.equal(r.prediction.maxDiameterMm,10); assert.equal(r.derived.speedRatio,0.5); assert.equal(r.derived.rotatingComponent,rotating);
   const trial=runEquipmentTrial({model:prepareEquipment(catalog,f,ids),fixture:f,materialCatalog:materials,toolMaterialCatalog:tools,feedMmRev:0.1,targetDepthMm:20});
   assert.equal(trial.status,'unknown'); assert.equal(trial.trial.state,'COMPLETED'); assert.ok(Math.abs(trial.trial.timeS-20)<1e-7);
-  const thirty=structuredClone(f); thirty.components.find(c=>c.id==='drill').definition_id='DRL-030';
+  const thirty=structuredClone(f); thirty.components.find(c=>c.id==='drill').definition_id='DRL-030'; if(name==='equipment_b_draft')thirty.components.find(c=>c.id==='holder').grip_openings_mm.grip=20;
   const runTrial=(item,c=catalog)=>runEquipmentTrial({model:prepareEquipment(c,item,ids),fixture:item,materialCatalog:materials,toolMaterialCatalog:tools,feedMmRev:0.1,targetDepthMm:20});
   assert.equal(runTrial(thirty).trial.state,'STALLED');
   const larger=structuredClone(catalog); larger.definitions.find(d=>d.id==='EX-MOT-01').features.find(x=>x.id==='drive').stall_torque_nm=30;

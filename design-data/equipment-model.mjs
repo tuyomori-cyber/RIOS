@@ -32,6 +32,14 @@ export function prepareEquipment(catalogue, fixture, materialIds) {
     if (bodies.size !== def.bodies.length || ports.size !== def.ports.length || joints.size !== def.joints.length) fail(`${def.id}: ID重複`);
     if (def.bodies.length ? !bodies.has(def.root_body_id) : def.root_body_id !== null) fail(`${def.id}: root_body_id不正`);
     validatePortDefinitions(def);
+    const adjustablePorts=new Set();
+    for (const g of def.geometry.filter(g=>g.adjustable_grip_port_id !== undefined)) {
+      const p=def.ports.find(p=>p.id===g.adjustable_grip_port_id);
+      if (!p || p.kind!=='grip' || p.role!=='holder' || p.body_id!==g.body_id || g.shape?.type!=='cylinder' || !g.purpose.includes('collision') || p.diameter_range_mm[1]/2>=g.shape.outer_radius_mm || adjustablePorts.has(p.id)) fail(`${def.id}/${g.id}: 可変把持形状不正`);
+      const offset=sub(g.shape.center_mm,p.position_mm??[0,0,0]), along=dot(offset,p.axis);
+      if (!close(Math.abs(dot(g.shape.axis,p.axis)),1) || norm(sub(offset,scale(p.axis,along)))>eps || !close(g.shape.length_mm,p.grip_width_mm) || !close(Math.abs(along),p.grip_width_mm/2)) fail(`${def.id}/${g.id}: 可変把持形状の軸または範囲不正`);
+      adjustablePorts.add(p.id);
+    }
     const children = new Set();
     for (const j of def.joints) {
       if (!bodies.has(j.parent_body_id) || !bodies.has(j.child_body_id) || j.parent_body_id === j.child_body_id || children.has(j.child_body_id) || !unit(j.axis)) fail(`${def.id}/${j.id}: joint不正`);
@@ -76,6 +84,9 @@ export function prepareEquipment(catalogue, fixture, materialIds) {
   for (const c of fixture.components) {
     if (components.has(c.id) || !defs.has(c.definition_id)) fail(`部品ID重複または定義なし: ${c.id}`);
     if (!vector(c.position_mm)) fail(`${c.id}: 位置不正`);
+    const def=defs.get(c.definition_id), adjustable=def.geometry.filter(g=>g.adjustable_grip_port_id !== undefined), openings=c.grip_openings_mm??{};
+    if (!openings || typeof openings!=='object' || Array.isArray(openings) || Object.keys(openings).some(id=>!adjustable.some(g=>g.adjustable_grip_port_id===id))) fail(`${c.id}: 把持開口指定不正`);
+    for (const g of adjustable) { const p=def.ports.find(p=>p.id===g.adjustable_grip_port_id), diameter=openings[p.id]; if (!Number.isFinite(diameter) || diameter<p.diameter_range_mm[0] || diameter>p.diameter_range_mm[1]) fail(`${c.id}/${p.id}: 把持開口径不正`); }
     const rows = c.orientation;
     if (!Array.isArray(rows) || rows.length !== 3 || rows.some(r => !unit(r)) || !close(dot(rows[0], rows[1]), 0) || !close(dot(rows[0], rows[2]), 0) || !close(dot(rows[1], rows[2]), 0)) fail(`${c.id}: 姿勢不正`);
     const determinant = rows[0][0]*(rows[1][1]*rows[2][2]-rows[1][2]*rows[2][1])-rows[0][1]*(rows[1][0]*rows[2][2]-rows[1][2]*rows[2][0])+rows[0][2]*(rows[1][0]*rows[2][1]-rows[1][1]*rows[2][0]);
