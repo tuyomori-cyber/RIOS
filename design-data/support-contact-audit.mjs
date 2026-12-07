@@ -114,3 +114,36 @@ export function auditFixedSupportIntervalContacts({model,fixture,startPosition,e
   }
   return {status:'unknown',reason:'contact_loads_and_body_capacity_unverified',interval,candidates,connectedPairs,issues};
 }
+
+// Compare explicitly identified contact-shape pairs with the complete list
+// of non-separated pairs on each fixed candidate-path connection. This is a
+// geometry inventory; mapping does not imply force transfer or capacity.
+export function auditFixedSupportContactBindings(args) {
+  const {fixture}=args,intervalAudit=auditFixedSupportIntervalContacts(args);
+  const issues=[],mapped=[];
+  if(intervalAudit.interval.status!=='path_invariant')return {status:'unknown',mapping:'unknown',reason:intervalAudit.reason,issues,mapped,intervalAudit};
+  const bindings=fixture.draft_notes?.support_contact_bindings;
+  if(!Array.isArray(bindings))return {status:'unknown',mapping:'unknown',reason:'contact_bindings_missing',issues,mapped,intervalAudit};
+  const seen=new Set();
+  for(const b of bindings){
+    if(!b||typeof b.connection_id!=='string'||typeof b.a_geometry_id!=='string'||typeof b.b_geometry_id!=='string'||typeof b.role!=='string'||!b.role){issues.push({reason:'contact_binding_invalid'});continue;}
+    const id=JSON.stringify([b.connection_id,b.a_geometry_id,b.b_geometry_id]);if(seen.has(id))issues.push({reason:'contact_binding_duplicate',connectionId:b.connection_id});seen.add(id);
+  }
+  for(const edgeId of intervalAudit.interval.edges){
+    const parts=JSON.parse(edgeId);if(parts[0]!=='connection') {issues.push({reason:'non_connection_path_edge_unmapped',edgeId});continue;}
+    const id=parts[1],conn=fixture.connections.find(c=>c.id===id),pairs=intervalAudit.connectedPairs.filter(p=>p.edgeIds.includes(edgeId));
+    if(!conn||pairs.length!==1){issues.push({reason:'connection_geometry_unavailable',connectionId:id});continue;}
+    const pair=pairs[0],reverse=pair.a.componentId===conn.b.component_id&&pair.b.componentId===conn.a.component_id;
+    if(!(pair.a.componentId===conn.a.component_id&&pair.b.componentId===conn.b.component_id)&&!reverse){issues.push({reason:'connection_endpoints_mismatch',connectionId:id});continue;}
+    if(pair.intervalStatus!=='fixed_relative_pose'||pair.a.quality!=='exact'||pair.b.quality!=='exact'){issues.push({reason:'connection_contact_unverified',connectionId:id});continue;}
+    if(pair.initialStatus!=='contact')issues.push({reason:'connection_contact_unverified',connectionId:id});
+    const actual=pair.shapePairs.map(p=>({a:reverse?p.b:p.a,b:reverse?p.a:p.b,result:p.result})),expected=bindings.filter(b=>b?.connection_id===id);
+    for(const p of actual){
+      const matches=expected.filter(b=>b.a_geometry_id===p.a&&b.b_geometry_id===p.b);
+      if(matches.length!==1||p.result!=='contact')issues.push({reason:matches.length===0?'unmapped_contact':'contact_not_verified',connectionId:id,a:p.a,b:p.b,result:p.result});
+      else mapped.push({connectionId:id,a:p.a,b:p.b,role:matches[0].role});
+    }
+    for(const b of expected)if(!actual.some(p=>p.a===b.a_geometry_id&&p.b===b.b_geometry_id&&p.result==='contact'))issues.push({reason:'declared_contact_missing',connectionId:id,a:b.a_geometry_id,b:b.b_geometry_id});
+  }
+  return {status:'unknown',mapping:issues.length?'unknown':'complete',reason:'contact_forces_capacity_and_other_paths_unverified',issues,mapped,intervalAudit};
+}

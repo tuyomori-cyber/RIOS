@@ -85,7 +85,7 @@
       "features":[{"id":"capacity","type":"grip_capacity","port_id":"grip","max_torque_nm":60,"max_axial_force_n":5000}],
       "geometry":[
         {"id":"clamp_collision","body_id":"body","purpose":["collision"],"adjustable_grip_port_id":"grip","shape":{"type":"cylinder","center_mm":[0,0,-5],"axis":[0,0,1],"length_mm":10,"inner_radius_mm":10,"outer_radius_mm":35}},
-        {"id":"mount_pad","body_id":"body","purpose":["collision"],"shape":{"type":"box","center_mm":[0,32.5,-5],"size_mm":[20,5,10]}}
+        {"id":"mount_pad","body_id":"body","purpose":["collision"],"shape":{"type":"box","center_mm":[0,33,-5],"size_mm":[20,4,10]}}
       ]
     },
     {

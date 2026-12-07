@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {prepareEquipment} from './equipment-model.mjs';
 import {makeExampleSolidCatalog} from './equipment-solid-profile.mjs';
-import {auditSupportContacts,auditFixedSupportIntervalContacts} from './support-contact-audit.mjs';
+import {auditSupportContacts,auditFixedSupportIntervalContacts,auditFixedSupportContactBindings} from './support-contact-audit.mjs';
 import {buildBeltCollisionEnvelope} from './belt-geometry.mjs';
 const read=p=>JSON.parse(readFileSync(new URL(p,import.meta.url),'utf8'));
 const base=read('./component_catalog.json');base.definitions.push(...read('./equipment-example-catalog.json').definitions);
@@ -21,11 +21,16 @@ for(const id of ['a','b']){
   const moved=structuredClone(fixture);for(const c of moved.components){c.position_mm=mat(rotate,c.position_mm).map((x,i)=>x+[30,40,50][i]);c.orientation=mul(rotate,c.orientation);}
   const transformed=audit(exact,moved);assert.deepEqual(transformed.contacts,result.contacts);assert.deepEqual(transformed.unconfirmedConnections,result.unconfirmedConnections);
   const interval=(c=exact,f=fixture,which=side)=>auditFixedSupportIntervalContacts({model:prepareEquipment(c,f,ids),fixture:f,startPosition:0,endPosition:20,startDepth:0,endDepth:20,kind:'force',side:which,demand:500});
+  const bindings=(c=exact,f=fixture,kind='force')=>auditFixedSupportContactBindings({model:prepareEquipment(c,f,ids),fixture:f,startPosition:0,endPosition:20,startDepth:0,endDepth:20,kind,side,demand:kind==='force'?500:4});
   const sweep=interval();assert.equal(sweep.status,'unknown');assert.equal(sweep.interval.status,'path_invariant');
   assert.ok(!sweep.candidates.some(x=>includes(x,'frame','holder')));
   const joined=sweep.connectedPairs.find(x=>includes(x,'frame','holder'));
   assert.equal(joined.intervalStatus,'fixed_relative_pose');assert.ok(joined.shapePairs.some(x=>x.result==='contact'));
   assert.ok(sweep.connectedPairs.some(x=>includes(x,'holder',id==='a'?'workpiece':'drill')&&x.intervalStatus==='fixed_relative_pose'));
+  for(const kind of ['force','torque']){const map=bindings(exact,fixture,kind);assert.equal(map.status,'unknown');assert.equal(map.mapping,'complete');assert.ok(map.mapped.some(x=>x.role==='bonded_face'));assert.ok(map.mapped.some(x=>x.role==='grip_shank'));}
+  const gripPair=sweep.connectedPairs.find(x=>includes(x,'holder',id==='a'?'workpiece':'drill'));
+  assert.ok(!gripPair.shapePairs.some(p=>p.a==='mount_pad'||p.b==='mount_pad'));
+  if(id==='a')assert.ok(bindings().mapped.some(x=>x.role==='additional_shoulder_contact'));
   assert.ok(!sweep.candidates.some(x=>includes(x,'frame','motor')));
   assert.ok(!sweep.candidates.some(x=>[x.a.componentId,x.b.componentId].includes('belt')));
   assert.ok(sweep.candidates.some(x=>includes(x,'drill','workpiece')&&x.reason==='cutting_interface'&&x.otherContacts==='separated_by_bounds'));
@@ -50,8 +55,22 @@ for(const id of ['a','b']){
   const holderLocal=model.defs.get(frame.definition_id).ports.find(p=>p.id==='holder_a').position_mm;
   const extraJoined=structuredClone(exact);extraJoined.definitions.find(d=>d.id===frame.definition_id).geometry.push({id:'test_unmodeled_connection_contact',body_id:'body',purpose:['collision'],shape:{type:'box',center_mm:holderLocal,size_mm:[2,2,2]}});
   assert.ok(interval(extraJoined).connectedPairs.find(x=>includes(x,'frame','holder')).shapePairs.some(x=>[x.a,x.b].includes('test_unmodeled_connection_contact')&&x.result!=='separated'));
+  assert.ok(bindings(extraJoined).issues.some(x=>x.reason==='unmapped_contact'));
+  const absent=structuredClone(fixture);absent.draft_notes.support_contact_bindings=absent.draft_notes.support_contact_bindings.filter(x=>x.role!=='grip_shank');assert.equal(bindings(exact,absent).mapping,'unknown');assert.ok(bindings(exact,absent).issues.some(x=>x.reason==='unmapped_contact'));
+  const duplicate=structuredClone(fixture);duplicate.draft_notes.support_contact_bindings.push({...duplicate.draft_notes.support_contact_bindings[0]});assert.ok(bindings(exact,duplicate).issues.some(x=>x.reason==='contact_binding_duplicate'));
+  assert.equal(bindings(base).mapping,'unknown');
+  const reversed=structuredClone(fixture),grip=reversed.connections.find(c=>c.id===(id==='a'?'workpiece_grip':'tool_grip'));[grip.a,grip.b]=[grip.b,grip.a];
+  for(const b of reversed.draft_notes.support_contact_bindings.filter(x=>x.connection_id===grip.id))[b.a_geometry_id,b.b_geometry_id]=[b.b_geometry_id,b.a_geometry_id];
+  assert.equal(bindings(exact,reversed).mapping,'complete');
+  if(id==='b'){
+    const large=structuredClone(fixture);large.components.find(c=>c.id==='drill').definition_id='DRL-030';large.components.find(c=>c.id==='holder').grip_openings_mm.grip=20;
+    const profile=read('./equipment-solid-profile.json');profile.exact_definition_ids.push('DRL-030');
+    assert.equal(bindings(makeExampleSolidCatalog(base,profile),large).mapping,'complete');
+    assert.equal(bindings(exact,large).mapping,'unknown');
+  }
   assert.ok(interval(base).candidates.some(x=>x.reason==='bounds_unavailable'));
   const rotated=interval(exact,moved);assert.equal(rotated.status,'unknown');assert.equal(rotated.interval.status,'path_invariant');
+  assert.equal(bindings(exact,moved).mapping,'complete');
   assert.ok(!rotated.candidates.some(x=>[x.a.componentId,x.b.componentId].includes('belt')));
   assert.equal(rotated.candidates.find(x=>includes(x,'drill','workpiece')).otherContacts,'separated_by_bounds');
   console.log(`  区間の未接続接触候補: ${sweep.candidates.map(x=>`${x.a.componentId}/${x.a.bodyId}-${x.b.componentId}/${x.b.bodyId} (${x.reason}${x.otherContacts?`, other=${x.otherContacts}`:''})`).join(', ') || 'なし'}; 形状問題 ${sweep.issues.length}件`);
