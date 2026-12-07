@@ -15,6 +15,23 @@ for(const id of ['a','b']){
   assert.ok(cuttingVolumes);const inspect=(startPosition,endPosition,startDepth,endDepth,volumes=cuttingVolumes)=>diagnoseMachiningSweep({model,fixture,motion,startPosition,endPosition,cuttingVolumes:volumes,startDepth,endDepth});
   const regular=inspect(0,.1,0,.1);assert.notEqual(regular.status,'overlap');assert.ok(regular.cutting.length>0);
   const full=inspect(0,20,0,20);assert.equal(full.status,'clear');assert.ok(full.cutting.length>0);
+  const evidence=diagnoseMachiningSweep({model,fixture,motion,startPosition:0,endPosition:20,startDepth:0,endDepth:20,cuttingVolumes,includeProofs:true});
+  assert.ok(evidence.proofs.some(p=>p.status==='separated'&&p.method==='swept_bounds'&&p.startPosition===0&&p.endPosition===20));
+  // This wrapper agrees at all three samples but deviates between them.
+  const deceptive={...motion,poseAt(q){const pose=motion.poseAt(q),shift=10*Math.sin(Math.PI*q/10);return (c,b)=>{const p=pose(c,b);return c.id==='carriage'?{...p,position:p.position.map((v,i)=>v+(i===0?shift:0))}:p;};}};
+  for(const q of [0,10,20])assert.ok(Math.abs(deceptive.poseAt(q)(model.components.get('carriage'),'body').position[0]-motion.poseAt(q)(model.components.get('carriage'),'body').position[0])<1e-8);
+  assert.equal(diagnoseMachiningSweep({model,fixture,motion:deceptive,startPosition:0,endPosition:20,startDepth:0,endDepth:20,cuttingVolumes}).unknown[0].reason,'continuous_motion_unverified');
+  assert.equal(diagnoseMachiningSweep({model,fixture,motion:{...motion,linear:true},startPosition:0,endPosition:20,startDepth:0,endDepth:20,cuttingVolumes}).unknown[0].reason,'continuous_motion_unverified');
+  assert.equal(diagnoseMachiningSweep({model:prepareEquipment(catalog,fixture,ids),fixture,motion,startPosition:0,endPosition:20,startDepth:0,endDepth:20,cuttingVolumes}).unknown[0].reason,'continuous_motion_unverified');
+  const changedConnections=structuredClone(fixture);changedConnections.connections=changedConnections.connections.filter(c=>c.id!=='belt_b');
+  assert.equal(diagnoseMachiningSweep({model,fixture:changedConnections,motion,startPosition:0,endPosition:20,startDepth:0,endDepth:20,cuttingVolumes}).unknown[0].reason,'motion_connections_changed');
+  const detached=prepareEquipment(catalog,changedConnections,ids),detachedMotion=createFeedMotion(detached,{componentId:'actuator',jointId:'slide'});
+  assert.equal(diagnoseMachiningSweep({model:detached,fixture:changedConnections,motion:detachedMotion,startPosition:0,endPosition:20,startDepth:0,endDepth:20,cuttingVolumes}).unknown[0].reason,'belt_motion_unverified');
+  assert.equal(inspect(0,20,0,10).unknown[0].reason,'cutting_depth_or_contact_unverified');
+  const forged=structuredClone(cuttingVolumes);forged.toolVolumes.push({componentId:'drill',bodyId:'body',geometryId:'shank_collision'});
+  assert.equal(inspect(0,.1,0,.1,forged).unknown[0].reason,'cutting_volume_contract_mismatch');
+  assert.throws(()=>inspect(0,.1,0,-1),/区間不正/);assert.throws(()=>inspect(-1,.1,0,.1),/範囲外/);
+  assert.throws(()=>{motion.poseAt=()=>()=>({});},TypeError);
   for(const [shift,expected] of [[-.01,true],[.01,false]]){
     const changed=structuredClone(catalog);changed.definitions.find(d=>d.id==='EX-GUIDE-01').geometry.find(g=>g.id==='slider_collision').shape.center_mm[1]+=shift;
     const modified=prepareEquipment(changed,fixture,ids),changedMotion=createFeedMotion(modified,{componentId:'actuator',jointId:'slide'});

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {prepareEquipment} from './equipment-model.mjs';
-import {assessEquipmentCuttingSupport,assessEquipmentSupportSamples,assessFixedSupportInterval,supportCapacityInterlock} from './equipment-support.mjs';
+import {assessEquipmentCuttingSupport,assessEquipmentSupportSamples,assessFixedSupportInterval,assessFixedSupportForceMoments,supportCapacityInterlock} from './equipment-support.mjs';
 import {createFeedMotion} from './equipment-motion.mjs';
 import {createEquipmentLiveTrial} from './equipment-live-trial.mjs';
 import {assessIdealBeltCapacity} from './belt-capacity.mjs';
@@ -47,6 +47,14 @@ for(const id of ['a','b']){
    assert.equal(interval(prepareEquipment(catalog,moved,ids),moved,kind,fixed).status,'path_invariant');
    assert.equal(interval(prepareEquipment(catalog,broken,ids),broken,kind,fixed).reason,'single_path_not_available');
  }
+ const moment=(m=model,f=fixture,side=fixed,demand=500)=>assessFixedSupportForceMoments({model:m,fixture:f,startPosition:0,endPosition:20,startDepth:0,endDepth:20,side,demand});
+ const offset=moment();assert.equal(offset.status,'unknown');
+ const mount=offset.connections.find(x=>x.id==='holder_mount');assert.equal(mount.status,'candidate');
+ for(const sample of mount.moments){assert.ok(Math.abs(sample.perpendicularOffsetMm-35)<1e-8);assert.ok(Math.abs(sample.magnitudeNm-17.5)<1e-8);}
+ const grip=offset.connections.find(x=>x.id===(id==='a'?'workpiece_grip':'tool_grip'));assert.ok(grip.moments.every(s=>s.magnitudeNm<1e-8));
+ assert.ok(Math.abs(moment(model,fixture,fixed,1000).connections.find(x=>x.id==='holder_mount').moments[0].magnitudeNm-35)<1e-8);
+ assert.ok(Math.abs(moment(prepareEquipment(catalog,moved,ids),moved).connections.find(x=>x.id==='holder_mount').moments[0].magnitudeNm-17.5)<1e-8);
+ assert.equal(moment(model,fixture,moving).status,'unknown');assert.equal(moment(prepareEquipment(catalog,broken,ids),broken).reason,'single_path_not_available');
  assert.equal(interval(model,fixture,'force',fixed,2001).pathStatus,'over_capacity');
  assert.throws(()=>assessFixedSupportInterval({model,fixture,startPosition:0,endPosition:20,startDepth:0,endDepth:10,kind:'force',side:fixed,demand:500}),/加工面の範囲外/);
  const progressing=createEquipmentLiveTrial({model,fixture,materialCatalog,toolMaterialCatalog});progressing.step();const before=progressing.snapshot().depthMm;assert.ok(before>0);progressing.step();assert.ok(Math.abs(progressing.snapshot().support.depthMm-before)<1e-8);assert.equal(progressing.snapshot().support.basis,'sampled_pose_requested_load');
@@ -55,9 +63,11 @@ for(const id of ['a','b']){
  const unasserted=makeTrial(rated,weak);unasserted.step();assert.equal(unasserted.snapshot().state,'PAUSED');assert.equal(unasserted.snapshot().support.loads.force[fixed].status,'over_capacity');assert.equal(unasserted.snapshot().supportInterlock.status,'no_confirmed_fault');
  const asserted=structuredClone(rated);asserted.machining.support_path_assertions=[{kind:'force',side:fixed,scope:'complete_for_trial'}];
  const fault=makeTrial(asserted,weak);fault.start();fault.tick();assert.equal(fault.snapshot().state,'FAULT');assert.equal(fault.snapshot().reason,'SUPPORT_CAPACITY_EXCEEDED');assert.equal(fault.snapshot().depthMm,0);assert.equal(fault.snapshot().timeS,0);assert.equal(fault.snapshot().energyJ,0);assert.equal(fault.snapshot().supportInterlock.exceeded[0].side,fixed);assert.throws(()=>fault.start());fault.resetFault();fault.start();fault.tick();assert.equal(fault.snapshot().reason,'SUPPORT_CAPACITY_EXCEEDED');fault.reset();assert.equal(fault.snapshot().supportInterlock,null);
+ const capacityRepaired=makeTrial(asserted);capacityRepaired.step();assert.equal(capacityRepaired.snapshot().state,'PAUSED');assert.ok(capacityRepaired.snapshot().depthMm>0);
  const ambiguous=structuredClone(fixture);ambiguous.machining.support_path_assertions=[{kind:'force',side:moving,scope:'complete_for_trial'}];const ambiguousTrial=makeTrial(ambiguous);ambiguousTrial.step();assert.equal(ambiguousTrial.snapshot().state,'PAUSED');assert.equal(ambiguousTrial.snapshot().supportInterlock.status,'no_confirmed_fault');
  const unassertedPath=makeTrial(broken);unassertedPath.step();assert.equal(unassertedPath.snapshot().state,'PAUSED');assert.equal(unassertedPath.snapshot().support.loads.force[fixed].status,'no_path');
  const missingPath=structuredClone(broken);missingPath.machining.support_path_assertions=[{kind:'force',side:fixed,scope:'complete_for_trial'}];const unsupported=makeTrial(missingPath);unsupported.start();unsupported.tick();assert.equal(unsupported.snapshot().state,'FAULT');assert.equal(unsupported.snapshot().reason,'SUPPORT_PATH_UNAVAILABLE');assert.equal(unsupported.snapshot().depthMm,0);assert.equal(unsupported.snapshot().supportInterlock.unavailable[0].side,fixed);unsupported.resetFault();unsupported.start();unsupported.tick();assert.equal(unsupported.snapshot().reason,'SUPPORT_PATH_UNAVAILABLE');
+ const pathRepaired=structuredClone(fixture);pathRepaired.machining.support_path_assertions=[{kind:'force',side:fixed,scope:'complete_for_trial'}];const restored=makeTrial(pathRepaired);restored.step();assert.equal(restored.snapshot().state,'PAUSED');assert.ok(restored.snapshot().depthMm>0);
  const missingGround=assess(fixture,noGround);assert.equal(supportCapacityInterlock({fixture:missingPath,support:missingGround}).status,'no_confirmed_fault');
  const boundary=structuredClone(fixture);boundary.connections.find(x=>x.id==='holder_mount').load_capacity={axis_on_a:[0,0,1],axial_force_n:500};boundary.machining.support_path_assertions=[{kind:'force',side:fixed,scope:'complete_for_trial'}];const allowed=makeTrial(boundary);allowed.step();assert.equal(allowed.snapshot().state,'PAUSED');
  boundary.connections.find(x=>x.id==='holder_mount').load_capacity.axial_force_n=499;const blocked=makeTrial(boundary);blocked.start();blocked.tick();assert.equal(blocked.snapshot().reason,'SUPPORT_CAPACITY_EXCEEDED');

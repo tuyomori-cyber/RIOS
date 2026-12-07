@@ -49,6 +49,36 @@ export function assessFixedSupportInterval({model,fixture,startPosition,endPosit
   return {status:'path_invariant',kind,side,startPosition,endPosition,startDepth,endDepth,edges:[...result.edges],pathStatus:result.status,reasons:['other_contact_paths_unverified','body_capacity_and_moments_unverified','rotation_phase_unverified']};
 }
 
+// Candidate moment of the entire axial force about each connection point on a
+// single fixed path. This is not a structural or combined-load capacity test.
+export function assessFixedSupportForceMoments({model,fixture,startPosition,endPosition,startDepth,endDepth,side,demand}) {
+  const interval=assessFixedSupportInterval({model,fixture,startPosition,endPosition,startDepth,endDepth,kind:'force',side,demand});
+  if(interval.status!=='path_invariant')return {status:'unknown',reason:interval.reason,interval,connections:[]};
+  const r=fixture.machining,actuator=model.components.get(r.actuator_component);
+  const drive=model.defs.get(actuator.definition_id).features.find(f=>f.id===r.actuator_feature&&f.type==='linear_drive');
+  const motion=createFeedMotion(model,{componentId:actuator.id,jointId:drive.joint_id});
+  const samples=[[startPosition,startDepth],[endPosition,endDepth]].map(([position,depthMm])=>{
+    const bodyPose=motion.poseAt(position);
+    const support=assessEquipmentCuttingSupport({model,fixture,bodyPose,depthMm,requiredForceN:demand,requiredTorqueNm:0});
+    return {position,depthMm,bodyPose,point:support.point,force:support.loads.force[side].vector};
+  });
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const connections=[];
+  for(const connection of fixture.connections){
+    if(!interval.edges.includes(JSON.stringify(['connection',connection.id])))continue;
+    const component=model.components.get(connection.a.component_id),port=model.defs.get(component.definition_id).ports.find(p=>p.id===connection.a.port_id);
+    if(port.body_id===null||port.attachment){connections.push({id:connection.id,status:'unknown',reason:'connection_application_point_unverified'});continue;}
+    const moments=samples.map(sample=>{
+      const pose=sample.bodyPose(component,port.body_id),local=port.position_mm??[0,0,0];
+      const point=pose.position.map((v,i)=>v+pose.orientation[i].reduce((sum,x,j)=>sum+x*local[j],0));
+      const arm=sample.point.map((v,i)=>v-point[i]),momentNm=cross(arm,sample.force).map(v=>v/1000);
+      return {position:sample.position,depthMm:sample.depthMm,connectionPointMm:point,loadPointMm:sample.point,momentNm,magnitudeNm:Math.hypot(...momentNm),perpendicularOffsetMm:Math.hypot(...momentNm)*1000/demand};
+    });
+    connections.push({id:connection.id,status:'candidate',moments});
+  }
+  return {status:'unknown',reason:'bending_combined_capacity_and_distribution_unverified',interval,connections};
+}
+
 // Explicitly declared complete paths are a model input, not inferred from a
 // graph that may omit contacts or alternate load routes.
 export function validateSupportPathAssertions(fixture) {

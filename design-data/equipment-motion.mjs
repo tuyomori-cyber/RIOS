@@ -3,6 +3,11 @@ import {rigidGroups} from './rigid-groups.mjs';
 import {analyzeParallelJoints} from './parallel-joints.mjs';
 import {diagnoseEquipment} from './equipment-diagnostics.mjs';
 
+// Only motions constructed here have the continuous, fixed-orientation
+// translation guarantee; a similarly shaped user object is not evidence.
+const verifiedFeedMotions=new WeakMap();
+export function isVerifiedFeedMotion(motion,model) { return motion!==null&&typeof motion==='object'&&model!==undefined&&verifiedFeedMotions.has(motion)&&verifiedFeedMotions.get(motion)===model; }
+
 // 初期姿勢から、共通の直線拘束の片側とその回転支持群を並進する限定試作。
 export function createFeedMotion(model, {componentId, jointId}) {
   const groups=analyzeParallelJoints(model), slide=groups.find(g=>g.members.some(m=>m.componentId===componentId && m.jointId===jointId));
@@ -26,8 +31,8 @@ export function createFeedMotion(model, {componentId, jointId}) {
   if (movingGroups.has(fixed)) throw Error('送りを横断する拘束は未対応');
   const orientation=model.bodyPose(component,joint.parent_body_id).orientation;
   const axis=orientation.map(row=>row.reduce((sum,x,i)=>sum+x*joint.axis[i],0));
-  return {
-    range: slide.commonRange.map(q=>initial+member.sign*(q-slide.initial)).sort((a,b)=>a-b),
+  const motion={
+    range: Object.freeze(slide.commonRange.map(q=>initial+member.sign*(q-slide.initial)).sort((a,b)=>a-b)),
     isMovingBody(c,id) {
       model.bodyPose(c,id); // Validate the body against the original model.
       return movingGroups.has(find(bodyKey(c.id,id)));
@@ -41,6 +46,7 @@ export function createFeedMotion(model, {componentId, jointId}) {
       };
     }
   };
+  Object.freeze(motion);verifiedFeedMotions.set(motion,model);return motion;
 }
 
 // 標本点だけを判定する。標本間の離隔は証明しない。
