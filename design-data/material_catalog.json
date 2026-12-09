@@ -2,6 +2,6 @@
   "schema_version": "0.1.0-draft",
   "catalog_version": "0.1.0-draft",
   "materials": [
-    {"id": "MAT-01", "name": "基準材質", "description": "実材質に対応しない切削モデル検証用の暫定値", "cutting_coefficients": {"k_t": 0.4, "k_f": 500}}
+    {"id": "MAT-01", "name": "基準材質", "description": "実材質に対応しない切削モデル検証用の暫定値", "cutting_coefficients": {"k_t": 0.4, "k_f": 500}, "game_section_limits": {"normal_n_per_mm2": 100, "shear_n_per_mm2": 50, "basis": "仮のゲーム用定格。実材質の強度ではない"}}
   ]
 }

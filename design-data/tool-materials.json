@@ -1,4 +1,4 @@
 {
   "description":"ゲーム用仮値。材料の相性と係数を示し、実工具の性能ではない。",
-  "materials":[{"id":"TOOL-REF","name":"基準刃材","workpiece_factors":[{"material_id":"MAT-01","factor":1}]}]
+  "materials":[{"id":"TOOL-REF","name":"基準刃材","workpiece_factors":[{"material_id":"MAT-01","factor":1}],"game_section_limits":{"normal_n_per_mm2":100,"shear_n_per_mm2":50,"basis":"仮のゲーム用定格。実工具の強度ではない"}}]
 }

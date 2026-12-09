@@ -14,3 +14,5 @@ UIは指定した条件から0.1秒のtickを繰り返し、結果の深さと�
 加工中の接触と区間の干渉は[限定契約](./machining-sweep-contract.md)に基づき、円柱状の仮想除去領域と保守的な外包で診断する。未確定の干渉、支持・反力と容量、回転位相、電源の物理的配置・配線は未検証。`COMPLETED` は限定数値モデルでの目標深さ到達であり、設備全体の加工成立ではない。検査は `node design-data/test-equipment-live-trial.mjs` および `node prototype/test-viewer.mjs`。
 
 各tickの開始姿勢における要求力・トルクを使った[支持・反力の候補診断](./equipment-support-contract.md)も返す。試運転全区間での経路完備を宣言した方向・側で、基盤までの経路がない場合、または単一経路の明示定格超過を確定できた場合に停止する。設備A/Bには宣言がなく、設備全体の合否も決めない。
+
+`supportPolicy: 'mvp'` を選ぶと、従来の宣言方式に代えて各tickでMVP支持ルールを評価する。各側・方向で全要求荷重を支える一経路を探し、不成立は `MVP_SUPPORT_UNAVAILABLE`、情報不足は `MVP_SUPPORT_UNVERIFIED` として進行前に `FAULT` へ遷移する。既定は従来の `legacy`。現行A/Bは可動側の一部方向・定格が不足し `MVP_SUPPORT_UNVERIFIED` で停止する。詳細接触や分担をMVP判定には要求しない。`test-mvp-load-path.mjs`、`test-mvp-equipment-support.mjs` とAPI検査で確認する。

@@ -2,6 +2,7 @@ import {resolveCuttingContact} from './cutting-contact.mjs';
 import {assessCuttingLoads} from './cutting-loads.mjs';
 import {createFeedMotion} from './equipment-motion.mjs';
 import {buildLoadPathGraph,loadBodyId} from './load-path-graph.mjs';
+import {assessMvpLoadPath} from './network.mjs';
 
 // Single-pose, single-direction candidate diagnostics; not operating loads or
 // a complete machine-capacity verdict. The torque sign is a provisional axis.
@@ -16,6 +17,24 @@ export function assessEquipmentCuttingSupport({model,fixture,requiredForceN,requ
     torqueOnTool:contact.direction.map(x=>x*requiredTorqueNm),
     activeDrives:[{componentId:r.actuator_component,featureId:r.actuator_feature}]});
   return {status:'unknown',basis:depthMm===0?'initial_pose_requested_load':'sampled_pose_requested_load',depthMm,reasons:['load_distribution_unverified','body_capacity_and_moments_unverified','torque_sign_unverified','dynamic_support_unverified'],...result};
+}
+
+// Reuse only the explicit directional graph and cutting loads. Unlike the
+// exploratory diagnostic, the MVP evaluates a single full-capacity path.
+export function assessMvpEquipmentSupport({model,fixture,requiredForceN,requiredTorqueNm,bodyPose=model.bodyPose,depthMm=0}) {
+  const support=assessEquipmentCuttingSupport({model,fixture,requiredForceN,requiredTorqueNm,bodyPose,depthMm}),r=fixture.machining,loads={};
+  for(const kind of ['force','torque']){
+    loads[kind]={};
+    for(const side of ['tool','workpiece']){
+      const item=support.loads[kind][side];
+      if(item.demand===0){loads[kind][side]={status:'no_load',demand:0};continue;}
+      const graph=buildLoadPathGraph({fixture,components:model.components,defs:model.defs,bodyPose,kind,direction:item.direction,activeDrives:[{componentId:r.actuator_component,featureId:r.actuator_feature}]});
+      const source=loadBodyId(support[side].componentId,support[side].bodyId);
+      loads[kind][side]={...assessMvpLoadPath({...graph,source,demand:item.demand}),demand:item.demand};
+    }
+  }
+  const results=Object.values(loads).flatMap(x=>Object.values(x));
+  return {status:results.some(x=>x.status==='unavailable')?'unavailable':results.some(x=>x.status==='unknown')?'unknown':'ok',loads,depthMm};
 }
 
 // Samples report candidates only; they do not establish interval completeness.

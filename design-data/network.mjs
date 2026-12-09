@@ -26,6 +26,36 @@ export function assessLoadPath({edges, source, grounds, demand}) {
   return {status:exceeded.length ? 'over_capacity' : 'ok', edges:edgeIds, exceeded};
 }
 
+// MVP: one complete path must carry the entire demand; parallel capacities
+// are never combined. A second traversal retains potentially usable unknowns.
+export function assessMvpLoadPath({edges,source,grounds,demand,bodyCapacities=[]}) {
+  if(!Number.isFinite(demand)||demand<0||typeof source!=='string'||!Array.isArray(grounds)||!Array.isArray(edges)||!Array.isArray(bodyCapacities))throw Error('MVP支持経路の入力不正');
+  if(!grounds.length)return {status:'unknown',reason:'ground_not_defined'};
+  const ids=new Set();
+  for(const e of edges){if(!e.id||ids.has(e.id)||!e.a||!e.b||e.a===e.b||!['supported','blocked','unknown'].includes(e.support)||(e.capacity!=null&&(!Number.isFinite(e.capacity)||e.capacity<0)))throw Error('MVP支持辺不正');ids.add(e.id);}
+  for(const c of bodyCapacities)if(!c.node||!Number.isFinite(c.capacity)||c.capacity<0)throw Error('MVP部材定格不正');
+  const limited=new Set(bodyCapacities.filter(c=>demand>c.capacity).map(c=>c.node));
+  const find=allowUnknown=>{
+    if(limited.has(source))return null;
+    const todo=[source],previous=new Map([[source,null]]),targets=new Set(grounds);
+    for(let i=0;i<todo.length;i++){
+      const node=todo[i];
+      if(targets.has(node)){const path=[];for(let cursor=node;previous.get(cursor);){const p=previous.get(cursor);path.push(p.id);cursor=p.node;}return path.reverse();}
+      for(const e of edges){
+        if(e.support==='blocked'||(e.support==='supported'&&e.capacity!=null&&e.capacity<demand))continue;
+        if(!allowUnknown&&(e.support==='unknown'||e.capacity==null))continue;
+        const next=e.a===node?e.b:e.b===node?e.a:null;
+        if(next===null||limited.has(next)||previous.has(next))continue;
+        previous.set(next,{node,id:e.id});todo.push(next);
+      }
+    }
+    return null;
+  };
+  const valid=find(false);if(valid!==null)return {status:'ok',edges:valid};
+  const possible=find(true);if(possible!==null)return {status:'unknown',reason:'path_capacity_or_direction_unavailable',edges:possible};
+  return {status:'unavailable',reason:'no_path_with_sufficient_capacity'};
+}
+
 // 比は各端点座標における omega_b / omega_a。単一源・木のみ評価。
 export function traceDrive({edges, sources}) {
   const nodes = new Set(), adjacency = new Map(), ids = new Set();

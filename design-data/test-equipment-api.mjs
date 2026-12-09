@@ -32,16 +32,24 @@ try{
   const httpTrial=await (await post('/api/trials',{revisionId,options:{targetDepthMm:.1}})).json();
   const httpResult=await (await post(`/api/trials/${httpTrial.trialId}/actions`,{action:'step'})).json();
   assert.equal(httpResult.snapshot.state,'COMPLETED');assert.equal(httpResult.snapshot.depthMm,api.getTrial(trial.trialId).snapshot.depthMm);
+  const mvpTrial=await (await post('/api/trials',{revisionId,options:{targetDepthMm:.1,supportPolicy:'mvp'}})).json();
+  const mvpStep=await (await post(`/api/trials/${mvpTrial.trialId}/actions`,{action:'step'})).json();assert.equal(mvpStep.snapshot.reason,'MVP_SUPPORT_UNVERIFIED');assert.equal(mvpStep.snapshot.depthMm,0);
   const fixtureB=await (await fetch(url+'/api/examples/b')).json(),revisionB=await (await post('/api/revisions',{fixture:fixtureB})).json(),trialB=await (await post('/api/trials',{revisionId:revisionB.revisionId,options:{targetDepthMm:.1}})).json();
   const steppedB=await (await post(`/api/trials/${trialB.trialId}/actions`,{action:'step'})).json();assert.equal(steppedB.snapshot.state,'COMPLETED');assert.equal(steppedB.snapshot.rotatingComponent,'workpiece');
   const savedB=await (await post(`/api/trials/${trialB.trialId}/results`,{})).json();assert.equal((await (await fetch(url+`/api/results/${savedB.resultId}`)).json()).revisionId,revisionB.revisionId);
   class Element{constructor(value=''){this.value=value;this.textContent='';this.dataset={};this.listeners={};}addEventListener(type,fn){this.listeners[type]=fn;}}
-  const elements=new Map(['new','revision','state','details','error','run','save','result-id','saved','load'].map(id=>[id,new Element()]));
+  const elements=new Map(['new','example','fixture','comparison','revision','state','details','error','run','save','result-id','saved','load'].map(id=>[id,new Element()]));
   elements.set('equipment',new Element('b'));elements.set('feed',new Element('0.1'));elements.set('depth',new Element('0.1'));
+  elements.set('support-policy',new Element('legacy'));
   const stepButton=new Element();stepButton.dataset.action='step';globalThis.document={getElementById:id=>elements.get(id),querySelectorAll:()=>[stepButton]};
   const originalFetch=globalThis.fetch;globalThis.fetch=(path,options)=>originalFetch(new URL(path,url),options);
-  await import('../prototype/api-ui.mjs');await elements.get('new').listeners.click();await stepButton.listeners.click();assert.match(elements.get('state').textContent,/COMPLETED/);
-  await elements.get('save').listeners.click();assert.match(elements.get('result-id').value,/^[a-f0-9]{64}$/);await elements.get('load').listeners.click();assert.match(elements.get('saved').textContent,/workpiece/);
+  await import('../prototype/api-ui.mjs');await elements.get('example').listeners.click();const edited=JSON.parse(elements.get('fixture').value);edited.name='編集した設備B';elements.get('fixture').value=JSON.stringify(edited);
+  await elements.get('new').listeners.click();await stepButton.listeners.click();assert.match(elements.get('state').textContent,/COMPLETED/);
+  await elements.get('save').listeners.click();assert.match(elements.get('result-id').value,/^[a-f0-9]{64}$/);assert.match(elements.get('comparison').textContent,/energyJ/);await elements.get('load').listeners.click();assert.match(elements.get('saved').textContent,/workpiece/);
+  const uiSaved=JSON.parse(elements.get('saved').textContent);assert.equal((await api.getRevision(uiSaved.revisionId)).fixture.name,'編集した設備B');
+  edited.components.find(c=>c.id==='drill').definition_id='DRL-030';edited.components.find(c=>c.id==='holder').grip_openings_mm.grip=20;
+  elements.get('fixture').value=JSON.stringify(edited);await elements.get('new').listeners.click();await stepButton.listeners.click();assert.match(elements.get('state').textContent,/STALLED/);
+  await elements.get('save').listeners.click();assert.equal(JSON.parse(elements.get('comparison').textContent).length,2);
   globalThis.fetch=originalFetch;
   assert.equal((await fetch(url+'/api/revisions',{method:'POST',headers:{...json,origin:'https://example.com'},body:'{}'})).status,403);
   const badHost=await new Promise((resolve,reject)=>{const req=httpRequest(url+'/api/revisions',{headers:{host:'attacker.example'},agent:false},res=>{res.resume();resolve(res.statusCode);});req.on('error',reject);req.end();});assert.equal(badHost,403);

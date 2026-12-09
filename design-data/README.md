@@ -172,3 +172,9 @@
 内部APIと同じ操作をHTTP JSONで公開する。`POST /api/revisions`、`GET /api/revisions/:id`、`POST /api/trials`、`GET /api/trials/:id`、`POST /api/trials/:id/actions`、`POST /api/trials/:id/results`、`GET /api/results/:id`。画面用に `GET /api/examples/a`・`b` を用意する。異なるOriginは拒否し、POSTにはJSONを要求する。実装はローカル試作で、認証・複数利用者・外部公開には対応しない。既存の描画ビューアは独立した試作で、このAPI画面とはまだ統合していない。`node design-data/test-equipment-api.mjs` はループバック待受が許可された環境で内部・HTTP・保存再読込を確認する。
 
 `belt-capacity.mjs` は単一の理想ベルトの従動プーリー径と要求トルクから張力差を計算し、カタログの差分定格と比較する。初張力・滑り・効率・運動中の負荷は含まず、候補診断であって停止や設備成立判定には使わない。
+
+# 支持荷重の候補診断
+
+`assessSupportLoadCandidates` は固定側の接触・面・断面と可動側の送り反力範囲を同一条件で返す。基準母材・刃材の `game_section_limits` はゲーム用仮値で、実材質の強度ではない。法線荷重と摩擦係数が未指定の送り分担、接触則・断面荷重・他経路を含む全体の成立は `unknown`。詳細と実行上の前提は [支持・反力契約](./equipment-support-contract.md)を参照。
+
+MVP向けには `assessMvpLoadPath` で定格内の単一経路を探索する。試運転の `supportPolicy: 'mvp'` はこれを使い、不成立・未判定で進行前に停止する。既定A/Bの可動側は定格・方向が不足して未判定となる。API画面では設備JSONの編集と保存した結果の一覧比較を試せるが、視覚編集や精度指標はない。[現行実装仕様書](../RIOS_現行実装仕様書.md)を参照。

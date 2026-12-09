@@ -173,10 +173,50 @@ export function assessFixedHeldRoundSection({model,fixture,sectionOffsetMm,requi
   const cylinder=body?.shapes.find(s=>s.geometryId==='shank_collision');
   if(body?.quality!=='exact'||cylinder?.type!=='cylinder'||!near(cylinder.inner,0)||Math.abs(sectionOffsetMm)>=cylinder.halfLength-1e-7)return {status:'unknown',reason:'solid_section_geometry_unverified'};
   const center=add(cylinder.center,scale(cylinder.axis,sectionOffsetMm));
+  // A plane projection can prove that another solid does not reach the
+  // section. Intersection of the projection is only a candidate: it may be
+  // radially remote, so do not infer the actual section from it.
+  const otherShapes=body.shapes.filter(s=>s.geometryId!==cylinder.geometryId).map(s=>{
+    if(!['box','cylinder'].includes(s.type))return {geometryId:s.geometryId,status:'unknown'};
+    const along=Math.abs(dot(sub(s.center,center),cylinder.axis));
+    const radius=s.type==='box'?s.axes.reduce((sum,axis,i)=>sum+Math.abs(dot(axis,cylinder.axis))*s.half[i],0):(()=>{
+      const alignment=Math.min(1,Math.abs(dot(s.axis,cylinder.axis)));
+      return s.halfLength*alignment+s.outer*Math.sqrt(Math.max(0,1-alignment**2));
+    })();
+    return {geometryId:s.geometryId,status:along>radius+1e-7?'separated':'possible_intersection'};
+  });
+  const sectionGeometry={status:otherShapes.every(s=>s.status==='separated')?'isolated_cylinder':'unknown',otherShapes};
   const support=assessEquipmentCuttingSupport({model,fixture,requiredForceN,requiredTorqueNm}),force=support.loads.force[side].vector,torque=support.loads.torque[side].vector;
   const moment=add(scale(cross(sub(support.point,center),force),1/1000),torque);
   if(norm(cross(force,cylinder.axis))>1e-6||norm(cross(torque,cylinder.axis))>1e-6)return {status:'unknown',reason:'section_load_direction_unverified'};
   const axial=dot(force,cylinder.axis),twist=dot(moment,cylinder.axis),bend=norm(sub(moment,scale(cylinder.axis,twist)));
   const section=assessIdealSolidRoundSection({diameterMm:2*cylinder.outer,axialForceN:axial,bendingMomentNm:bend,torqueNm:twist,normalLimitNPerMm2,shearLimitNPerMm2});
-  return {status:'candidate',side,componentId:id,geometryId:'shank_collision',sectionCenterMm:center,sectionOffsetMm,section,reason:'full_cutting_load_at_section_no_intervening_forces_and_section_material_assumed'};
+  return {status:'candidate',side,componentId:id,geometryId:'shank_collision',sectionCenterMm:center,sectionOffsetMm,sectionGeometry,sectionLoads:{axialForceN:axial,bendingMomentNm:bend,torqueNm:twist},section,reason:'full_cutting_load_at_section_no_intervening_forces_and_section_material_assumed'};
+}
+
+// A combined conditional diagnostic. It deliberately does not establish that
+// the contact assumptions or the section resultants hold in the equipment.
+export function assessSupportLoadCandidates({model,fixture,materialCatalog,toolMaterialCatalog,startPosition,endPosition,startDepth,endDepth,requiredForceN,requiredTorqueNm,sectionOffsetMm,normalLoadUpperN,frictionCoefficient}) {
+  const contact=assessFixedContactTransfer({model,fixture,startPosition,endPosition,startDepth,endDepth,requiredForceN,requiredTorqueNm});
+  const face=assessHolderFaceIntervalEvidence({model,fixture,startPosition,endPosition,startDepth,endDepth,requiredForceN,requiredTorqueNm});
+  const r=fixture.machining,rotating=fixture.draft_notes?.rotating_component;
+  const side=rotating===r.tool_component?'workpiece':rotating===r.workpiece_component?'tool':null;
+  const component=side==='workpiece'&&model.components.get(r.workpiece_component);
+  const feature=component&&model.defs.get(component.definition_id).features.find(f=>f.id===r.workpiece_feature&&f.type==='workpiece');
+  const materialId=side==='workpiece'?feature?.material_id:side==='tool'?r.tool_material_id:undefined;
+  const catalog=side==='workpiece'?materialCatalog:toolMaterialCatalog;
+  const matches=catalog?.materials?.filter(m=>m.id===materialId)??[];
+  const limits=matches.length===1?matches[0].game_section_limits:undefined;
+  let section={status:'unknown',reason:'section_material_rating_unavailable',side,materialId};
+  if(limits&&typeof limits.basis==='string'&&limits.basis.trim()&&[limits.normal_n_per_mm2,limits.shear_n_per_mm2].every(x=>Number.isFinite(x)&&x>0)) {
+    section={...assessFixedHeldRoundSection({model,fixture,sectionOffsetMm,requiredForceN,requiredTorqueNm,normalLimitNPerMm2:limits.normal_n_per_mm2,shearLimitNPerMm2:limits.shear_n_per_mm2}),materialId,materialLimits:structuredClone(limits)};
+  }
+  // Conditional envelope: every intermediate axial and torsional contact
+  // traction must oppose the corresponding cutting load without preload or
+  // self-equilibrating couples. Geometry alone cannot establish these laws.
+  const sectionLoadBound=contact.status==='candidate'&&section.status==='candidate'&&section.sectionGeometry.status==='isolated_cylinder'&&section.sectionLoads.bendingMomentNm<1e-8
+    ? {status:'candidate',axialMagnitudeRangeN:[0,requiredForceN],torqueMagnitudeRangeNm:[0,requiredTorqueNm],bendingMomentNm:0,maximumUtilization:section.section.utilization,withinAssumedLimit:section.section.withinIdealLimit,reason:'opposing_collinear_contact_tractions_no_preload_couples_or_other_loads_assumed'}
+    : {status:'unknown',reason:'contact_or_section_geometry_unverified'};
+  const feed=assessFeedAxialFrictionBounds({model,fixture,forceN:requiredForceN,normalLoadUpperN,frictionCoefficient});
+  return {status:'unknown',contact,face,section,sectionLoadBound,feed,reasons:['contact_laws_and_section_resultants_assumed','other_loads_and_complete_load_paths_unverified','feed_normal_load_and_other_reactions_not_derived']};
 }

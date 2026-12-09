@@ -8,6 +8,8 @@
 
 この文書は、実装コードと自動テストから確認できる現在の動作をまとめたもの。目標仕様や実機の性能を確定するものではない。部品寸法、材質、強度、切削係数などはゲーム用の仮値であり、一般的な物理ソルバーや完成した機械設計アプリケーションではない。
 
+2026-12-09の方針変更：MVPは共通モデルの上に簡略なゲーム内ルールを定めて組立・加工・組替え・能力と精度の比較を実現する。支持は各荷重方向で定格を満たす単一経路があれば成立とし、荷重分担や詳細物理の証明は要しない。MVP支持判定と試運転への選択式接続は試作済みだが、A/B可動側の一部定格・方向が未定義で全体は未判定。以下の詳細支持診断も既存試作として保持する。優先順は [ToDo](./ToDo.md)、目標は [MVP仕様書](<./RIOS 機会設計・物理シミュレーター MVP仕様書.md>)を参照。
+
 機能の状態は以下の意味で記載する。
 
 - **実装**：記載した範囲の処理が存在する。
@@ -106,9 +108,15 @@ node design-data/run-equipment-api.mjs data
 
 固定保持具について、他の外力がなく取付面だけがフレームに力を伝えるという仮定の下、検証済み直線送り中の合力・合モーメントと面の複合利用率が一定か候補評価する。肩部と軸の力は個別には解かない。送り側はガイド軸反力の仮定上限から駆動反力の範囲を算出できるが、摩擦・他経路を証明しない。剛体内部は、指定した中実円断面・荷重・仮許容応力について軸力・曲げ・ねじりの候補計算を提供するが、実形状への適用や横せん断を検証しない。いずれも試運転の停止や支持完備には使わない。A/B、異常値、境界、全体変換の根拠は `test-support-evidence.mjs`。
 
-固定側接触診断は支柱と把持具の線接触、Aの円環肩部接触の幾何を検査する。有限表面応力・集中荷重なし、肩部摩擦なし・一方向圧縮・把持は加工荷重に逆らいその大きさを超えないという理想仮定の下で、取付境界の力をゼロ、肩部と把持の力を範囲で示す。局所接触力や予圧を証明しない。固定側のシャンク円筒内部の指定断面を候補計算に結び付けるが、同一剛体の他形状、途中の接触力と実際の断面荷重は未検証。可動側の摩擦上限は指定された法線荷重上限と摩擦係数から仮定付きで求め、未指定なら `unknown`。これらも完備宣言・停止の根拠には使わない。
+固定側接触診断は支柱と把持具の線接触、Aの円環肩部接触の幾何を検査する。有限表面応力・集中荷重なし、肩部摩擦なし・一方向圧縮・把持は加工荷重に逆らいその大きさを超えないという理想仮定の下で、取付境界の力をゼロ、肩部と把持の力を範囲で示す。局所接触力や予圧を証明しない。固定側のシャンク円筒内部の指定断面を候補計算に結び付けるが、途中の接触力と実際の断面荷重は未検証。可動側の摩擦上限は指定された法線荷重上限と摩擦係数から仮定付きで求め、未指定なら `unknown`。これらも完備宣言・停止の根拠には使わない。
+
+指定断面については、同一剛体の他の定義形状が断面に届かないことを投影によって保守的に確認できる。交差の可能性や未対応形状があれば断面形状は `unknown` とし、投影の重なりから実際の交差は断定しない。A/Bのオフセット−5 mmでは他の定義形状との離隔を確認する。荷重伝達・材料定格の証明にはならない。
+
+固定側の接触・面・断面と可動側の軸方向分担を、同じ加工荷重と区間の候補診断として取得できる。固定側の断面は加工対象または工具の材料IDに対応する `game_section_limits` を参照する。基準母材と基準刃材の法線100 N/mm²・せん断50 N/mm²はゲーム用仮値であり、欠落・不正・重複は `unknown`。同軸の断面について、接触力が加工荷重に逆らう方向のみで予圧・他外力等がないという仮定付きで断面軸力・トルクの範囲と利用率上限の候補を求める。送り側は別途指定された法線荷重上限と摩擦係数から仮定付きの範囲を求め、値がなければ `unknown`。接触力の分布、断面を通る荷重、その他の経路や横力・曲げは証明されず、全体診断も `unknown` とする。根拠：`assessSupportLoadCandidates`、`test-support-evidence.mjs`。
 
 詳細・数値の前提：[支持・反力契約](./design-data/equipment-support-contract.md)。根拠：`test-equipment-support.mjs`、`test-support-contact-audit.mjs`、`test-support-evidence.mjs`。
+
+別途、`assessMvpLoadPath` は明示グラフ上で各方向の全要求荷重を支える一経路を探索する。経路の定格は加算しない。定格内の経路があれば `ok`、そのような経路がなく不足情報を持つ候補があれば `unknown`、どの経路も定格不足・断絶なら `unavailable`。明示された軸の部材定格も比較する。未知の定格や方向を成功扱いしない。`assessMvpEquipmentSupport` は工具・素材それぞれの力とトルクにこれを適用する。現行グラフには方向・定格未定義の辺があり、既定A/Bの可動側は `unknown`。固定側は500 N・4 N·mで `ok`。詳細な接触力や分担を判定の条件にしない。`test-mvp-load-path.mjs` と `test-mvp-equipment-support.mjs` で境界、並列、欠落、定格不足、切断と停止を検査する。
 
 ## 8. 電源・加工能力・試運転
 
@@ -129,6 +137,8 @@ node design-data/run-equipment-api.mjs data
 `createEquipmentLiveTrial` の既定条件は送り0.1 mm/rev、目標深さ20 mm、tick 0.1秒。tickは0秒超1秒以下。主な状態は `IDLE`、`RUNNING`、`PAUSED`、`STALLED`、`FAULT`、`COMPLETED`。
 
 開始、停止、一時停止、再開、1ステップ、故障解除、リセットを提供する。停止・一時停止は深さ等を保持する。各tickは電源、モーター・送り条件、宣言済み支持、送り区間の干渉を順に確認し、確定した異常では進捗・時間・エネルギーを更新しない。`unknown` の干渉は継続し、未検証として記録する。完了や素材厚さ・ストローク限界では境界までで時間を切り詰める。故障解除は原因の修復ではなく、同条件なら再停止する。
+
+オプション `supportPolicy: 'mvp'` では宣言方式の代わりに各tickのMVP支持判定を使う。`unknown` は `FAULT / MVP_SUPPORT_UNVERIFIED`、`unavailable` は `FAULT / MVP_SUPPORT_UNAVAILABLE` とし進捗前に停止、診断を `mvpSupport` に返す。MVP方式の `unverified` はMVP支持の未判定と、実行中に生じた干渉の未判定を記録し、物理配線などMVP対象外の現象を理由に追加しない。既定の `legacy` は従来通り。A/Bの既定データはMVP支持が未判定なのでMVP方式では加工開始直後に停止する。`resetFault` は不足データを修正しない。成功経路を備えたA/BのMVP試運転受入は未完了。
 
 | 操作 | 許される状態・結果 |
 |---|---|
@@ -170,16 +180,16 @@ node design-data/run-equipment-api.mjs data
 | `POST /api/trials/:id/results` | `{}` | 現在の結果を保存し、`resultId` を返す。 |
 | `GET /api/results/:id` | 結果ID | 保存結果を取得する。 |
 
-試運転の `options` に指定できるキーは `feedMmRev`、`targetDepthMm`、`tickSeconds`。正常な作成はHTTP 201、取得・操作は200。該当なし404、入力・操作エラー400、Origin/Host違反403、JSON以外のPOSTは415、本文超過は413。エラーは `{ "error": "..." }` 形式。
+試運転の `options` に指定できるキーは `feedMmRev`、`targetDepthMm`、`tickSeconds`、`supportPolicy`（`legacy` または `mvp`）。正常な作成はHTTP 201、取得・操作は200。該当なし404、入力・操作エラー400、Origin/Host違反403、JSON以外のPOSTは415、本文超過は413。エラーは `{ "error": "..." }` 形式。
 
 根拠：[API実装](./design-data/equipment-api.mjs)、[API検査](./design-data/test-equipment-api.mjs)。
 
 ## 10. 画面
 
 - **設備ビューア**：A/B切替、XY/XZ投影、部品一覧・選択と接続先、送り位置、静的な形状診断、限定試運転の操作と状態・要求値・支持候補を表示する。描画は定義体積の投影で、材料除去後の形状を表示しない。
-- **API簡易画面**：A/B選択、設計の記録、試運転の作成・操作・連続実行、結果保存・IDによる読込を行う。設備ビューアの描画とは統合されていない。
+- **API簡易画面**：A/B選択、設備JSONの読込・編集、設計の記録、支持方式選択、試運転の作成・操作・連続実行、結果保存・IDによる読込を行う。保存した結果の深さ・時間・直前要求電力・消費エネルギーをページ上で並べられる。比較一覧はページ内メモリのみで、結果本体は保存される。設備ビューアの描画とは統合されていない。
 
-一般的な部品の追加・移動・接続編集、3Dノードエディタ、両画面の統合は未対応。根拠：[ビューア](./prototype/viewer.mjs)、[API画面](./prototype/api-ui.mjs)、`prototype/test-viewer.mjs`、`test-equipment-api.mjs`。
+JSONによる編集はできるが、一般的な部品の追加・移動・接続の視覚編集、3Dノードエディタ、両画面の統合、加工精度の指標は未対応。根拠：[ビューア](./prototype/viewer.mjs)、[API画面](./prototype/api-ui.mjs)、`prototype/test-viewer.mjs`、`test-equipment-api.mjs`。
 
 ## 11. 目標受入項目との対応状況
 
@@ -195,6 +205,6 @@ node design-data/run-equipment-api.mjs data
 
 ## 12. 検証
 
-基本的な検査は `node design-data/validate-fixtures.mjs`、各 `node design-data/test-*.mjs`、`node design-data/diagnose-equipment-solids.mjs`、`node prototype/test-viewer.mjs` で実行する。API検査 `node design-data/test-equipment-api.mjs` はIPv4ループバックの待受が許可される環境を必要とする。`test-equipment-live-trial.mjs` は多数のtickで幾何を再計算するため時間がかかる。対象を明示した標準実行手順は [ToDo](./ToDo.md) にある。
+基本的な検査は `node design-data/validate-fixtures.mjs`、各 `node design-data/test-*.mjs`、`node design-data/diagnose-equipment-solids.mjs`、`node prototype/test-viewer.mjs` で実行する。API検査 `node design-data/test-equipment-api.mjs` はIPv4ループバックの待受が許可される環境を必要とする。`test-equipment-live-trial.mjs` は多数のtickで幾何を再計算するため時間がかかる。従来の検査手順と実績は [REPORT](./REPORT.md) にある。
 
 テストのPASSは各テストの入力・契約の範囲を示す。未知の形状や運動、実機安全、設備全体の能力の保証ではない。

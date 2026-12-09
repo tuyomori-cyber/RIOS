@@ -23,7 +23,7 @@ export async function createEquipmentApi({storageDir,catalog,materialCatalog,too
     return {revisionId:await store('revision',data)};
   }
   async function createTrial(revisionId,options={}){
-    if(!options||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(k=>!['feedMmRev','targetDepthMm','tickSeconds'].includes(k)))throw Error('試運転条件不正');
+    if(!options||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(k=>!['feedMmRev','targetDepthMm','tickSeconds','supportPolicy'].includes(k)))throw Error('試運転条件不正');
     const revision=await load('revision',revisionId),model=prepareEquipment(revision.catalog,revision.fixture,new Set(revision.materialCatalog.materials.map(m=>m.id)));
     const trial=createEquipmentLiveTrial({model,fixture:revision.fixture,materialCatalog:revision.materialCatalog,toolMaterialCatalog:revision.toolMaterialCatalog,...options});
     const trialId=randomUUID();sessions.set(trialId,{trial,revisionId,options:structuredClone(options)});return {trialId,revisionId,snapshot:trial.snapshot()};
