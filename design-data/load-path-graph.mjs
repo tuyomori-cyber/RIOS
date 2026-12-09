@@ -15,7 +15,7 @@ const relation = (direction,axis) => {
 
 // 呼び出し側が部品定義、ID、姿勢と部品内ジョイントの木を検証した初期姿勢。
 // 生成するのは接触位置・モーメント腕を考慮しない、単一成分の接続グラフ。
-export function buildLoadPathGraph({fixture,components,defs,bodyPose,kind,direction,activeDrives=[]}) {
+export function buildLoadPathGraph({fixture,components,defs,bodyPose,kind,direction,activeDrives=[],mvpRotaryDrive=null,mvpSupport=false}) {
   if (!['force','torque'].includes(kind) || !Array.isArray(direction) || direction.length !== 3 || !direction.every(Number.isFinite) || Math.abs(norm(direction)-1)>EPS) throw Error('反力方向または種類不正');
   const active=new Set();
   for (const ref of activeDrives) {
@@ -40,7 +40,11 @@ export function buildLoadPathGraph({fixture,components,defs,bodyPose,kind,direct
       const drive = def.features.some(f => ['rotary_drive','linear_drive'].includes(f.type) && f.joint_id === joint.id);
       const activeLinear = def.features.find(f=>f.type==='linear_drive' && f.joint_id===joint.id && active.has(compositeId(c.id,f.id)));
       let support = 'unknown', capacity = null, reason = 'joint_capacity_or_constraint_unknown';
-      if (joint.type==='prismatic' && kind==='force' && alignment==='axial' && activeLinear) {
+      const mvpTorque = mvpSupport && kind==='torque' && alignment==='axial' && Number.isFinite(joint.mvp_axial_torque_nm) && joint.mvp_axial_torque_nm>=0;
+      const rotaryActive = mvpRotaryDrive && mvpRotaryDrive.componentId===c.id && def.features.some(f=>f.id===mvpRotaryDrive.featureId && f.type==='rotary_drive' && f.joint_id===joint.id);
+      if (mvpTorque && (joint.type==='prismatic' || (joint.type==='revolute' && rotaryActive))) {
+        support='supported'; capacity=joint.mvp_axial_torque_nm; reason='mvp_joint_axial_torque';
+      } else if (joint.type==='prismatic' && kind==='force' && alignment==='axial' && activeLinear) {
         support='supported'; capacity=activeLinear.max_force_n; reason='explicit_active_linear_drive';
       } else if (joint.type === 'revolute' && kind === 'torque' && alignment === 'axial' && !drive) {
         support = 'blocked'; reason = 'free_revolute_axis';
@@ -79,7 +83,11 @@ export function buildLoadPathGraph({fixture,components,defs,bodyPose,kind,direct
   // ベルトの力・トルクの反力は未定義。接続両端間の可能性を除外しない。
   for (const c of components.values()) for (const belt of defs.get(c.definition_id).features.filter(f => f.type === 'open_belt')) {
     const ends = belt.end_port_ids.map(id => links.get(portKey(c.id,id)));
-    if (ends.every(Boolean)) edges.push({id:edgeId('belt',c.id,belt.id),a:loadBodyId(ends[0].c.id,ends[0].p.body_id),b:loadBodyId(ends[1].c.id,ends[1].p.body_id),support:'unknown',capacity:null,reason:'belt_load_transfer_unknown'});
+    if (ends.every(Boolean)) {
+      const aligned=ends.every(e=>e.p.axis && relation(direction,mat(bodyPose(e.c,e.p.body_id).orientation,e.p.axis))==='axial');
+      const rated=mvpSupport && kind==='torque' && aligned && Number.isFinite(belt.mvp_axial_torque_nm) && belt.mvp_axial_torque_nm>=0;
+      edges.push({id:edgeId('belt',c.id,belt.id),a:loadBodyId(ends[0].c.id,ends[0].p.body_id),b:loadBodyId(ends[1].c.id,ends[1].p.body_id),support:rated?'supported':'unknown',capacity:rated?belt.mvp_axial_torque_nm:null,reason:rated?'mvp_belt_axial_torque':'belt_load_transfer_unknown'});
+    }
   }
   return {nodes,grounds,edges,bodyCapacities,kind,direction:[...direction]};
 }

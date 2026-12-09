@@ -28,7 +28,7 @@ export function assessMvpEquipmentSupport({model,fixture,requiredForceN,required
     for(const side of ['tool','workpiece']){
       const item=support.loads[kind][side];
       if(item.demand===0){loads[kind][side]={status:'no_load',demand:0};continue;}
-      const graph=buildLoadPathGraph({fixture,components:model.components,defs:model.defs,bodyPose,kind,direction:item.direction,activeDrives:[{componentId:r.actuator_component,featureId:r.actuator_feature}]});
+      const graph=buildLoadPathGraph({fixture,components:model.components,defs:model.defs,bodyPose,kind,direction:item.direction,activeDrives:[{componentId:r.actuator_component,featureId:r.actuator_feature}],mvpSupport:true,mvpRotaryDrive:{componentId:r.motor_component,featureId:r.motor_feature}});
       const source=loadBodyId(support[side].componentId,support[side].bodyId);
       loads[kind][side]={...assessMvpLoadPath({...graph,source,demand:item.demand}),demand:item.demand};
     }

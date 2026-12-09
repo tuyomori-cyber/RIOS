@@ -24,6 +24,8 @@ try{
   server=createEquipmentHttpServer(api);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const url=`http://127.0.0.1:${server.address().port}`,json={'content-type':'application/json'};
   assert.equal((await fetch(url+'/')).status,200);assert.equal((await fetch(url+'/api-ui.mjs')).status,200);
+  for(const path of ['/prototype/','/prototype/viewer.mjs','/prototype/style.css','/design-data/equipment-model.mjs','/design-data/fixtures/equipment_a_draft.json'])assert.equal((await fetch(url+path)).status,200,path);
+  assert.equal((await fetch(url+'/design-data/equipment-api.mjs.bak')).status,404);
   assert.equal((await (await fetch(url+'/api/examples/b')).json()).id,'equipment-b-draft');
   const post=async(path,data)=>fetch(url+path,{method:'POST',headers:json,body:JSON.stringify(data)});
   const httpRevision=await (await post('/api/revisions',{fixture})).json();assert.equal(httpRevision.revisionId,revisionId);

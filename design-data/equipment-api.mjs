@@ -45,9 +45,11 @@ export function createEquipmentHttpServer(api){
       if(address!=='127.0.0.1'||!['127.0.0.1','localhost'].includes((req.headers.host??'').split(':')[0]))return send(403,{error:'loopback_required'});
       const origin=req.headers.origin;if(origin&&!['http://127.0.0.1:'+port,'http://localhost:'+port].includes(origin))return send(403,{error:'origin_rejected'});
       const url=new URL(req.url,'http://127.0.0.1'),parts=url.pathname.split('/').filter(Boolean);
-      if(req.method==='GET'&&(url.pathname==='/'||url.pathname==='/api-ui.mjs')){
-        const html=url.pathname==='/',file=new URL(html?'../prototype/api.html':'../prototype/api-ui.mjs',import.meta.url);
-        res.writeHead(200,{'content-type':html?'text/html; charset=utf-8':'text/javascript; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"});return res.end(await readFile(file));
+      if(req.method==='GET'&&(url.pathname==='/'||url.pathname==='/api-ui.mjs'||url.pathname==='/prototype/'||/^\/prototype\/[a-z0-9-]+\.(?:mjs|css)$/.test(url.pathname)||/^\/design-data\/(?:[a-z0-9_-]+\.(?:mjs|json)|fixtures\/equipment_[ab]_draft\.json)$/.test(url.pathname))){
+        const path=url.pathname==='/'?'prototype/api.html':url.pathname==='/api-ui.mjs'?'prototype/api-ui.mjs':url.pathname==='/prototype/'?'prototype/index.html':url.pathname.slice(1);
+        const file=new URL('../'+path,import.meta.url),type=path.endsWith('.html')?'text/html':path.endsWith('.css')?'text/css':path.endsWith('.json')?'application/json':'text/javascript';
+        const content=await readFile(file);
+        res.writeHead(200,{'content-type':type+'; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"});return res.end(content);
       }
       let body={};if(req.method==='POST'){
         if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??''))return send(415,{error:'json_required'});

@@ -30,20 +30,29 @@
         <article class="view-card"><div class="view-header"><div><span class="view-number">01</span><h2>平面図 <span>XY</span></h2><p>上から見る</p></div><span class="unit">単位 mm</span></div><div class="drawing"><svg id="view-xy" role="img" aria-label="設備の平面図"></svg></div><div class="view-footer"><span><b>＋ X</b> 右方向</span><span><b>＋ Y</b> 上方向</span><span>グリッド 50 mm</span></div></article>
         <article class="view-card"><div class="view-header"><div><span class="view-number">02</span><h2>立面図 <span>XZ</span></h2><p>手前から見る</p></div><span class="unit">単位 mm</span></div><div class="drawing"><svg id="view-xz" role="img" aria-label="設備の立面図"></svg></div><div class="view-footer"><span><b>＋ X</b> 右方向</span><span><b>＋ Z</b> 上方向</span><span>グリッド 50 mm</span></div></article>
       </div>
+      <section class="info-card" aria-labelledby="assembly-heading">
+        <div class="section-label">組立編集</div><h2 id="assembly-heading">選択した部品を編集</h2>
+        <p id="assembly-selection">図または部品一覧から部品を選択してください。</p>
+        <div class="trial-settings"><label>X <span>mm</span><input id="edit-x" type="number" step="any"></label><label>Y <span>mm</span><input id="edit-y" type="number" step="any"></label><label>Z <span>mm</span><input id="edit-z" type="number" step="any"></label><button id="edit-position">位置を反映</button></div>
+        <p>位置は初期姿勢で指定します。接続を解除してから部品を移動し、元の位置に戻して再接続できます。</p>
+        <div id="edit-connections"></div><button id="edit-reset">この設備を初期状態に戻す</button>
+        <p id="assembly-message" aria-live="polite">変更はこの画面内で保持されます。試運転後はリセットしてから編集できます。</p>
+      </section>
       <section class="trial-card" aria-labelledby="trial-heading">
         <div class="trial-heading"><div><div class="section-label">限定的な数値試行</div><h2 id="trial-heading">試運転</h2><p>初期接触位置から、仮の切削条件で送りを計算します。</p></div><span id="trial-state" class="status unknown" aria-live="polite">待機中</span></div>
-        <div class="trial-settings"><label>送り量 <span>mm/rev</span><input id="trial-feed" type="number" min="0.001" step="0.01" value="0.1"></label><label>目標深さ <span>mm</span><input id="trial-depth" type="number" min="0.1" step="1" value="20"></label><p>条件を変更するにはリセットしてください。</p></div>
+        <div class="trial-settings"><label>送り量 <span>mm/rev</span><input id="trial-feed" type="number" min="0.001" step="0.01" value="0.1"></label><label>目標深さ <span>mm</span><input id="trial-depth" type="number" min="0.1" step="1" value="20"></label><label>支持判定 <select id="trial-policy"><option value="mvp">MVP支持ルール</option><option value="legacy">従来の限定試運転</option></select></label><p>条件を変更するにはリセットしてください。</p></div>
         <div class="trial-actions"><button id="trial-start" class="primary-button">開始 / 再開</button><button id="trial-pause">一時停止</button><button id="trial-step">1ステップ</button><button id="trial-stop">停止</button><button id="trial-fault-reset">故障解除</button><button id="trial-reset">リセット</button></div>
         <div class="metrics"><div><span>加工深さ</span><strong id="metric-depth">0.00 <small>mm</small></strong></div><div><span>経過時間</span><strong id="metric-time">0.0 <small>秒</small></strong></div><div><span>相対回転数</span><strong id="metric-rpm">0 <small>rpm</small></strong></div><div><span>実送り速度</span><strong id="metric-feed">0.00 <small>mm/s</small></strong></div><div><span>要求トルク</span><strong id="metric-torque">—</strong></div><div><span>要求推力</span><strong id="metric-force">—</strong></div><div><span>要求電力</span><strong id="metric-power">—</strong></div></div>
         <p id="trial-reason" class="trial-reason" aria-live="polite">待機中。開始すると送り位置は初期接触位置から進みます。</p>
         <p id="trial-collision" class="trial-reason">運動区間の診断はまだありません。</p>
+        <p id="trial-mvp" class="trial-reason" aria-live="polite"></p>
         <div class="support-diagnostic"><div class="section-label">支持・反力の候補診断</div><p id="trial-support">試運転の最初のステップで要求荷重を診断します。</p><p id="trial-support-detail"></p><p id="trial-support-interlock"></p><p id="trial-belt"></p><small>各ステップの開始姿勢の要求荷重を診断します。完備を明示した経路の断絶・単一経路の定格超過で停止します。荷重分担、実際の荷重や設備全体の容量は未検証です。</small></div>
         <div class="notice"><span>i</span><p>数値モデルの試行です。円柱状の簡略加工領域と保守的な区間検査を使用します。未確定の干渉、支持・反力、回転位相、電源の外形・配線は未検証です。完了は設備全体の成立を意味しません。</p></div>
       </section>
       <section class="controls-card"><div class="control-intro"><div class="section-label">送り位置</div><strong>可動台の位置</strong><p>スライダーで姿勢を確認</p></div><div class="slider-wrap"><div class="slider-top"><span>初期位置</span><output id="feed-value" for="feed">0 <small>mm</small></output><span id="feed-max">100 mm</span></div><input id="feed" type="range" min="0" max="100" step="1" value="0" aria-label="送り位置"><div class="slider-note">指定位置の静的な姿勢を表示しています</div></div><button id="reset" class="reset-button">初期位置に戻す</button></section>
       <div class="bottom-grid"><section class="info-card"><div class="card-heading"><div><div class="section-label">位置の診断</div><h3>元の定義体積の重複</h3></div><span id="status" class="status">読み込み中</span></div><p id="diagnostic-text">設備を読み込んでいます。</p><div id="diagnostic-detail" class="diagnostic-detail"></div><div class="notice"><span>i</span><p>この表示は材料除去前の形状による静的判定です。試運転区間の診断とは別に表示します。</p></div></section>
       <section class="info-card selection-card"><div class="section-label">部品の詳細</div><div id="selection"><h3>部品を選択</h3><p>左の一覧または図の形状を選ぶと、部品の位置と接続が表示されます。</p></div></section></div>
-      <footer class="page-footer"><span>RIOS / DESIGN DATA VIEWER</span><span>限定試運転プロトタイプ · 編集・保存は未対応</span></footer>
+      <footer class="page-footer"><span>RIOS / DESIGN DATA VIEWER</span><span>限定試運転プロトタイプ · 編集内容は画面内のみ</span></footer>
     </section>
   </main>
   <div id="error" role="alert" hidden></div>

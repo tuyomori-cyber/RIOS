@@ -15,4 +15,4 @@ UIは指定した条件から0.1秒のtickを繰り返し、結果の深さと�
 
 各tickの開始姿勢における要求力・トルクを使った[支持・反力の候補診断](./equipment-support-contract.md)も返す。試運転全区間での経路完備を宣言した方向・側で、基盤までの経路がない場合、または単一経路の明示定格超過を確定できた場合に停止する。設備A/Bには宣言がなく、設備全体の合否も決めない。
 
-`supportPolicy: 'mvp'` を選ぶと、従来の宣言方式に代えて各tickでMVP支持ルールを評価する。各側・方向で全要求荷重を支える一経路を探し、不成立は `MVP_SUPPORT_UNAVAILABLE`、情報不足は `MVP_SUPPORT_UNVERIFIED` として進行前に `FAULT` へ遷移する。既定は従来の `legacy`。現行A/Bは可動側の一部方向・定格が不足し `MVP_SUPPORT_UNVERIFIED` で停止する。詳細接触や分担をMVP判定には要求しない。`test-mvp-load-path.mjs`、`test-mvp-equipment-support.mjs` とAPI検査で確認する。
+`supportPolicy: 'mvp'` を選ぶと、従来の宣言方式に代えて各tickでMVP支持ルールを評価する。各側・方向で全要求荷重を支える一経路を探し、不成立は `MVP_SUPPORT_UNAVAILABLE`、情報不足は `MVP_SUPPORT_UNVERIFIED` として進行前に `FAULT` へ遷移する。既定は従来の `legacy`。現行A/Bはゲーム用支持定格と定義体積プロファイルで20 mmの加工を完了する。定格欠落時は `MVP_SUPPORT_UNVERIFIED` で停止する。詳細接触や分担をMVP判定には要求しない。`test-mvp-load-path.mjs`、`test-mvp-equipment-support.mjs` とAPI検査で確認する。

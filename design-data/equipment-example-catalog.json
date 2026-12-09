@@ -58,13 +58,13 @@
         {"id":"end_a","body_id":null,"kind":"belt","interface":"belt_end","max_connections":1},
         {"id":"end_b","body_id":null,"kind":"belt","interface":"belt_end","max_connections":1}
       ],
-      "features":[{"id":"belt","type":"open_belt","end_port_ids":["end_a","end_b"],"max_tension_difference_n":1000,"collision_width_mm":12,"collision_thickness_mm":3}],
+      "features":[{"id":"belt","type":"open_belt","end_port_ids":["end_a","end_b"],"max_tension_difference_n":1000,"mvp_axial_torque_nm":30,"collision_width_mm":12,"collision_thickness_mm":3}],
       "geometry":[]
     },
     {
       "id":"EX-MOT-01", "name":"設備例用軸端延長モーター", "root_body_id":"housing",
       "bodies":[{"id":"housing","collision_quality":"approximate"},{"id":"rotor","collision_quality":"approximate"}],
-      "joints":[{"id":"rotation","type":"revolute","parent_body_id":"housing","child_body_id":"rotor","frame_on_parent_mm":[0,0,0],"frame_on_child_mm":[0,0,0],"axis":[0,0,1]}],
+      "joints":[{"id":"rotation","type":"revolute","parent_body_id":"housing","child_body_id":"rotor","frame_on_parent_mm":[0,0,0],"frame_on_child_mm":[0,0,0],"axis":[0,0,1],"mvp_axial_torque_nm":30}],
       "ports":[
         {"id":"mount","body_id":"housing","kind":"fixed","position_mm":[0,-22,-30],"interface":"mount","max_connections":1},
         {"id":"output","body_id":"rotor","kind":"fixed","position_mm":[0,0,0],"interface":"shaft_end_20","max_connections":1}
@@ -105,7 +105,7 @@
     {
       "id":"EX-GUIDE-01", "name":"設備例用分離取付ガイド", "root_body_id":"base",
       "bodies":[{"id":"base","collision_quality":"approximate"},{"id":"slider","collision_quality":"approximate"}],
-      "joints":[{"id":"slide","type":"prismatic","parent_body_id":"base","child_body_id":"slider","frame_on_parent_mm":[0,0,0],"frame_on_child_mm":[0,0,0],"axis":[0,0,1],"limits_mm":[0,100]}],
+      "joints":[{"id":"slide","type":"prismatic","parent_body_id":"base","child_body_id":"slider","frame_on_parent_mm":[0,0,0],"frame_on_child_mm":[0,0,0],"axis":[0,0,1],"limits_mm":[0,100],"mvp_axial_torque_nm":30}],
       "ports":[
         {"id":"base_mount","body_id":"base","kind":"fixed","position_mm":[0,-20,0],"orientation_on_body":[[1,0,0],[0,-1,0],[0,0,-1]],"interface":"mount","max_connections":1},
         {"id":"slider_mount","body_id":"slider","kind":"fixed","position_mm":[0,20,0],"orientation_on_body":[[1,0,0],[0,-1,0],[0,0,-1]],"interface":"mount","max_connections":1}
@@ -119,7 +119,7 @@
     {
       "id":"EX-ACT-01", "name":"設備例用分離取付アクチュエーター", "root_body_id":"base",
       "bodies":[{"id":"base","collision_quality":"approximate"},{"id":"slider","collision_quality":"approximate"}],
-      "joints":[{"id":"slide","type":"prismatic","parent_body_id":"base","child_body_id":"slider","frame_on_parent_mm":[0,0,0],"frame_on_child_mm":[0,0,0],"axis":[0,0,1],"limits_mm":[0,100]}],
+      "joints":[{"id":"slide","type":"prismatic","parent_body_id":"base","child_body_id":"slider","frame_on_parent_mm":[0,0,0],"frame_on_child_mm":[0,0,0],"axis":[0,0,1],"limits_mm":[0,100],"mvp_axial_torque_nm":30}],
       "ports":[
         {"id":"base_mount","body_id":"base","kind":"fixed","position_mm":[0,-20,0],"orientation_on_body":[[1,0,0],[0,-1,0],[0,0,-1]],"interface":"mount","max_connections":1},
         {"id":"slider_mount","body_id":"slider","kind":"fixed","position_mm":[0,20,0],"orientation_on_body":[[1,0,0],[0,-1,0],[0,0,-1]],"interface":"mount","max_connections":1}

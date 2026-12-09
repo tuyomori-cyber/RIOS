@@ -8,7 +8,7 @@
 
 試運転の要求力・トルクから工具と加工対象の両側を調べる[支持・反力の候補診断](./equipment-support-contract.md)は初期姿勢・方向別の限定検査。明示的に完備を宣言した経路の断絶、または単一経路の定格超過を停止条件に使い、設備全体の容量合格には使わない。設備A/Bの既定データは未宣言。
 
-プロトタイプはリポジトリルートで `python3 -m http.server 8765 --bind 127.0.0.1` を実行し、ブラウザで `http://127.0.0.1:8765/prototype/` を開く。停止はサーバーを実行した端末で Ctrl+C。設備A/B、XY/XZ投影、送り位置、部品と診断を表示し、[限定逐次試運転](./equipment-live-trial-contract.md)を操作できる。画面の形状は検証用体積の投影で、[仮想的な材料除去と区間診断](./machining-sweep-contract.md)を表示形状に反映しない。編集、保存は行わない。画面操作の自動検査は `node prototype/test-viewer.mjs`。
+プロトタイプはリポジトリルートで `python3 -m http.server 8765 --bind 127.0.0.1` を実行し、ブラウザで `http://127.0.0.1:8765/prototype/` を開く。停止はサーバーを実行した端末で Ctrl+C。設備A/B、XY/XZ投影、送り位置、部品と診断を表示し、[限定逐次試運転](./equipment-live-trial-contract.md)を操作できる。画面の形状は検証用体積の投影で、[仮想的な材料除去と区間診断](./machining-sweep-contract.md)を表示形状に反映しない。部品を選び初期位置を変更し、既存接続を解除・再接続できる。編集内容は画面内のみで、編集した設備のMVP試運転も可能。新規の接続先選択や保存は未対応。画面操作の自動検査は `node prototype/test-viewer.mjs`。
 
 固定電圧DC系統、目標回転数での条件付き最大径、設備A/Bからの数値導出と限定的な試行は [電源・加工能力・設備試行の契約](./electrical-machining-contract.md) を参照。電源・配線は論理系統であり、設備の運動・支持・外形は未検証のため設備の加工成功とは判定しない。
 
@@ -169,7 +169,7 @@
 
 `node design-data/run-equipment-api.mjs <保存先ディレクトリ>` でIPv4ループバックの空きポートに起動し、表示されるURLに簡易画面を提供する。保存先には `rios-records-v1` が作られる。設計リビジョンには設備とカタログの内容を記録し、内容ハッシュをIDとする。結果はリビジョンID、運転条件、保存時の状態を別の不変記録として保存する。読み込み時はハッシュを検査し、同じ記録は上書きしない。実行中のセッションはメモリ上にあり、結果からの途中再開はできない。
 
-内部APIと同じ操作をHTTP JSONで公開する。`POST /api/revisions`、`GET /api/revisions/:id`、`POST /api/trials`、`GET /api/trials/:id`、`POST /api/trials/:id/actions`、`POST /api/trials/:id/results`、`GET /api/results/:id`。画面用に `GET /api/examples/a`・`b` を用意する。異なるOriginは拒否し、POSTにはJSONを要求する。実装はローカル試作で、認証・複数利用者・外部公開には対応しない。既存の描画ビューアは独立した試作で、このAPI画面とはまだ統合していない。`node design-data/test-equipment-api.mjs` はループバック待受が許可された環境で内部・HTTP・保存再読込を確認する。
+内部APIと同じ操作をHTTP JSONで公開する。`POST /api/revisions`、`GET /api/revisions/:id`、`POST /api/trials`、`GET /api/trials/:id`、`POST /api/trials/:id/actions`、`POST /api/trials/:id/results`、`GET /api/results/:id`。画面用に `GET /api/examples/a`・`b` を用意する。異なるOriginは拒否し、POSTにはJSONを要求する。実装はローカル試作で、認証・複数利用者・外部公開には対応しない。API画面から同じサーバー上の描画・組立ビューアを開ける。ビューアはブラウザ内で試運転を行い、編集内容や結果はAPI保存へ引き継がれない。`node design-data/test-equipment-api.mjs` はループバック待受が許可された環境で内部・HTTP・保存再読込を確認する。
 
 `belt-capacity.mjs` は単一の理想ベルトの従動プーリー径と要求トルクから張力差を計算し、カタログの差分定格と比較する。初張力・滑り・効率・運動中の負荷は含まず、候補診断であって停止や設備成立判定には使わない。
 
@@ -177,4 +177,4 @@
 
 `assessSupportLoadCandidates` は固定側の接触・面・断面と可動側の送り反力範囲を同一条件で返す。基準母材・刃材の `game_section_limits` はゲーム用仮値で、実材質の強度ではない。法線荷重と摩擦係数が未指定の送り分担、接触則・断面荷重・他経路を含む全体の成立は `unknown`。詳細と実行上の前提は [支持・反力契約](./equipment-support-contract.md)を参照。
 
-MVP向けには `assessMvpLoadPath` で定格内の単一経路を探索する。試運転の `supportPolicy: 'mvp'` はこれを使い、不成立・未判定で進行前に停止する。既定A/Bの可動側は定格・方向が不足して未判定となる。API画面では設備JSONの編集と保存した結果の一覧比較を試せるが、視覚編集や精度指標はない。[現行実装仕様書](../RIOS_現行実装仕様書.md)を参照。
+MVP向けには `assessMvpLoadPath` で定格内の単一経路を探索する。試運転の `supportPolicy: 'mvp'` はこれを使い、不成立・未判定で進行前に停止する。既定A/Bはゲーム用定格と定義体積により、MVP方式で20 mm加工を完了する。API画面では設備JSONの編集と保存した結果の一覧比較を試せるが、視覚編集や精度指標はない。[現行実装仕様書](../RIOS_現行実装仕様書.md)を参照。
